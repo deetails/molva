@@ -198,6 +198,10 @@ const api: YogurtApi = {
     appLink: (x, y) => ipcRenderer.invoke('share:app-link', x, y),
     copy: (id, what, side) => ipcRenderer.invoke('share:copy', id, what, side),
     save: (id, side) => ipcRenderer.invoke('share:save', id, side),
+    lastSaved: (id) => ipcRenderer.invoke('share:last-saved', id),
+    reveal: (id) => ipcRenderer.invoke('share:reveal', id),
+    folder: (id) => ipcRenderer.invoke('share:folder', id),
+    openFolder: (id) => ipcRenderer.invoke('share:open-folder', id),
   },
   mask: {
     status: () => ipcRenderer.invoke('mask:status'),

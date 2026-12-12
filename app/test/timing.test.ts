@@ -7,12 +7,18 @@ import { initMeetings, startMeeting, stopMeeting, resumeMeeting, onMeetingStart,
 import { createSavedTranscriptions } from '../src/main/savedTranscription'
 import { hookNotes } from '../src/main/notes'
 import { createQueue } from '../src/main/notes/queue'
-import type { Settings } from '../src/main/settings'
+import { summaryTimingSetting, type Settings } from '../src/main/settings'
 
 const cleanup: Array<() => void> = []
 afterEach(() => cleanup.splice(0).reverse().forEach(fn => fn()))
 const modes = (['live', 'after-call', 'manual'] as const).flatMap(transcriptionTiming =>
   (['after-call', 'manual'] as const).map(summaryTiming => ({ transcriptionTiming, summaryTiming })))
+
+it('writes a summary automatically after recording unless turned off', () => {
+  expect(summaryTimingSetting({})).toBe('after-call')
+  expect(summaryTimingSetting({ summaryTiming: 'manual' })).toBe('manual')
+  expect(summaryTimingSetting({ summaryTiming: 'after-call' })).toBe('after-call')
+})
 
 it.each(modes)('$transcriptionTiming transcription and $summaryTiming summary only run the requested work', async settings => {
   const store = openStore(':memory:'); cleanup.push(() => store.close())

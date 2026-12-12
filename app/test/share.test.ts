@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,13 +9,16 @@ const written: Array<Record<string, string>> = []
 const shareMenus: unknown[] = []
 const popup = vi.fn()
 const state = { clipboardFails: false, dialog: { canceled: false, filePath: '/tmp/x.md' } as { canceled: boolean; filePath?: string } }
+const shellCalls = { reveal: vi.fn(), open: vi.fn(async (_p: string) => '') }
+const saveOptions: Array<{ defaultPath?: string }> = []
 vi.mock('electron', () => ({
   app: { getPath: () => '/docs' },
   ipcMain: { handle: (c: string, f: (...a: unknown[]) => unknown) => { handlers.set(c, f) } },
   ShareMenu: class { constructor(item: unknown) { shareMenus.push(item) } popup = popup },
   ClipboardItem: class { constructor(public items: Record<string, string>) {} },
   clipboard: { write: async (items: Array<{ items: Record<string, string> }>) => { if (state.clipboardFails) throw new Error('no'); written.push(items[0].items) } },
-  dialog: { showSaveDialog: async () => state.dialog },
+  dialog: { showSaveDialog: async (o: { defaultPath?: string }) => { saveOptions.push(o); return state.dialog } },
+  shell: { showItemInFolder: (...a: unknown[]) => shellCalls.reveal(...a), openPath: (p: string) => shellCalls.open(p) },
 }))
 vi.mock('node:fs/promises', async (original) => {
   const actual = await original<typeof import('node:fs/promises')>()
@@ -23,6 +26,7 @@ vi.mock('node:fs/promises', async (original) => {
 })
 
 import type { Segment } from '../src/shared/types'
+import { loadSettings, updateSettings } from '../src/main/settings'
 import { hookShare } from '../src/main/share'
 
 const meeting = { id: 'm', title: 'Sync', startedAt: 0, endedAt: null, eventId: null, app: null, attendees: [], state: 'done', language: null }
@@ -42,9 +46,10 @@ beforeEach(() => {
   includeCredit = true
   segments = []
   dir = mkdtempSync(join(tmpdir(), 'yogurt-share-test-'))
-  handlers.clear(); written.length = 0; state.clipboardFails = false; state.dialog = { canceled: false, filePath: join(dir, 'notes.md') }
+  handlers.clear(); written.length = 0; state.clipboardFails = false; state.dialog = { canceled: false, filePath: join(dir, 'notes.md') }; shellCalls.reveal.mockClear(); shellCalls.open.mockClear(); saveOptions.length = 0
   store.notes = () => ({ mine: 'my line', enhanced: null, edited: false })
-  hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined })
+  mkdirSync(join(dir, 'config'), { recursive: true })
+  hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined, settingsFile: join(dir, 'config', 'settings.json'), documents: () => '/docs' })
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -142,7 +147,7 @@ describe('share:save', () => {
     writeFileSync(state.dialog.filePath!, 'previous notes')
     expect(await call('share:save', 'm', 'mine')).toBe('saved')
     expect(readFileSync(state.dialog.filePath!, 'utf8')).toContain('# Sync')
-    expect(readdirSync(dir)).toEqual(['notes.md'])
+    expect(readdirSync(dir).filter(f => f.endsWith('.md'))).toEqual(['notes.md'])
   })
   it('reads the current credit preference for each Markdown export, including My notes', async () => {
     expect(await call('share:save', 'm', 'mine')).toBe('saved')
@@ -162,14 +167,14 @@ describe('share:save', () => {
     })
     expect(await call('share:save', 'm', 'mine')).toBe('failed')
     expect(readFileSync(state.dialog.filePath!)).toEqual(original)
-    expect(readdirSync(dir)).toEqual(['notes.md'])
+    expect(readdirSync(dir).filter(f => f.endsWith('.md'))).toEqual(['notes.md'])
   })
   it('preserves the previous file when the complete replacement cannot be moved into place', async () => {
     writeFileSync(state.dialog.filePath!, 'previous notes')
     vi.mocked(rename).mockRejectedValueOnce(new Error('EACCES'))
     expect(await call('share:save', 'm', 'mine')).toBe('failed')
     expect(readFileSync(state.dialog.filePath!, 'utf8')).toBe('previous notes')
-    expect(readdirSync(dir)).toEqual(['notes.md'])
+    expect(readdirSync(dir).filter(f => f.endsWith('.md'))).toEqual(['notes.md'])
   })
   it('still reports saved when temporary-directory cleanup fails after replacement', async () => {
     vi.mocked(rm).mockRejectedValueOnce(new Error('cleanup denied'))
@@ -182,5 +187,60 @@ describe('share:save', () => {
     expect(await call('share:save', 'nope', 'mine')).toBe('failed')
     expect(await call('share:save', 7, 'mine')).toBe('failed')
     expect(writeFile).not.toHaveBeenCalled()
+  })
+})
+
+describe('the export folder and the saved file', () => {
+  it('remembers the last folder, opens there next time, and falls back to Documents when it is gone', async () => {
+    expect(await call('share:save', 'm', 'mine')).toBe('saved')
+    expect(saveOptions[0].defaultPath).toMatch(/^\/docs\/Sync/)
+    const folder = join(dir, 'exports')
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(folder)
+    state.dialog = { canceled: false, filePath: join(folder, 'Sync.md') }
+    expect(await call('share:save', 'm', 'mine')).toBe('saved')
+    expect(loadSettings(join(dir, 'config', 'settings.json')).shareExportFolder).toBe(folder)
+    // a fresh app run remembers the folder from settings
+    mkdirSync(join(dir, 'config'), { recursive: true })
+  hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined, settingsFile: join(dir, 'config', 'settings.json'), documents: () => '/docs' })
+    expect(await call('share:save', 'm', 'mine')).toBe('saved')
+    expect(saveOptions.at(-1)!.defaultPath!.startsWith(folder + '/')).toBe(true)
+    // the remembered folder was moved away: Documents again
+    updateSettings(join(dir, 'config', 'settings.json'), { shareExportFolder: join(dir, 'missing') })
+    mkdirSync(join(dir, 'config'), { recursive: true })
+  hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined, settingsFile: join(dir, 'config', 'settings.json'), documents: () => '/docs' })
+    expect(await call('share:save', 'm', 'mine')).toBe('saved')
+    expect(saveOptions.at(-1)!.defaultPath).toMatch(/^\/docs\/Sync/)
+  })
+
+  it('reports the saved path, reveals the file and the folder', async () => {
+    const folder = join(dir, 'exports')
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(folder)
+    state.dialog = { canceled: false, filePath: join(folder, 'Sync.md') }
+    expect(await call('share:save', 'm', 'mine')).toBe('saved')
+    expect(await call('share:last-saved', 'm')).toBe(join(folder, 'Sync.md'))
+    expect(await call('share:folder', 'm')).toBe(folder)
+    expect(await call('share:reveal', 'm')).toBe(true)
+    expect(shellCalls.reveal).toHaveBeenCalledWith(join(folder, 'Sync.md'))
+    expect(await call('share:open-folder', 'm')).toBe(true)
+    expect(shellCalls.open).toHaveBeenCalledWith(folder)
+    expect(await call('share:folder', 'other')).toBeNull()
+    expect(await call('share:reveal', 'other')).toBe(false)
+  })
+
+  it('falls back to the auto-export folder when that copy of the meeting is there', async () => {
+    const auto = join(dir, 'auto')
+    const { mkdirSync, writeFileSync: write } = await import('node:fs')
+    mkdirSync(auto)
+    write(join(auto, 'Meet.md'), '---\nyogurt-id: m\n---\n')
+    write(join(dir, 'auto-export.json'), JSON.stringify({ folder: auto, cursor: 0, files: { m: { name: 'Meet.md', stem: 'Meet', hash: 'x' } } }))
+    updateSettings(join(dir, 'config', 'settings.json'), { autoExport: true, autoExportFolder: auto })
+    hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined, settingsFile: join(dir, 'config', 'settings.json'), autoExportIndexFile: join(dir, 'auto-export.json'), documents: () => '/docs' })
+    expect(await call('share:folder', 'm')).toBe(auto)
+    // auto-export off: no folder to open
+    updateSettings(join(dir, 'config', 'settings.json'), { autoExport: false })
+    hookShare({ store: store as never, includeRecordingCredit: () => includeCredit, window: () => undefined, settingsFile: join(dir, 'config', 'settings.json'), autoExportIndexFile: join(dir, 'auto-export.json'), documents: () => '/docs' })
+    expect(await call('share:folder', 'm')).toBeNull()
   })
 })

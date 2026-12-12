@@ -1642,7 +1642,7 @@ it.each([true, false])('focuses the first available Share action when a summary 
   find(render(), 'share-button').props.onClick({ detail: 0 })
   const menu = find(render(), 'share-menu')
   const items = menu.props.children.filter((item: ReactElement<any>) => item?.props?.role === 'menuitem')
-  expect(items.map((item: ReactElement<any>) => item.props['data-testid'])).toEqual(['share-copy-summary', 'share-copy-notes', 'share-copy-transcript', 'share-export'])
+  expect(items.map((item: ReactElement<any>) => item.props['data-testid'])).toEqual(['share-copy-summary', 'share-copy-notes', 'share-copy-transcript', 'share-export', 'share-open-folder'])
   const focused = vi.fn()
   for (const item of items) item.props.ref({ disabled: item.props.disabled, focus: () => focused(item.props['data-testid']) })
   const cleanup = vi.mocked(useEffect).mock.calls.find(([, deps]) => deps?.includes('keyboard'))![0]()
@@ -1655,7 +1655,7 @@ it('retains an export error and reopens the file save action on retry', async ()
   const toast = watchRetryToast()
   const { ShareMenu } = await import('../src/renderer/src/components/ShareMenu')
   const save = vi.fn().mockResolvedValueOnce('failed').mockResolvedValueOnce('saved')
-  vi.stubGlobal('window', { yogurt: { share: { save } } })
+  vi.stubGlobal('window', { yogurt: { share: { save, folder: async () => null, lastSaved: async () => null } } })
   const render = renderer(() => ShareMenu({ id: 'note', title: 'Meeting', shown: 'mine', status: 'idle', hasEnhanced: false, beforeUse: async () => true }))
   find(render(), 'share-button').props.onClick({ detail: 0 })
   find(render(), 'share-export').props.onClick()
@@ -2006,7 +2006,7 @@ it('indexes transcription timing in Recording & notes in every language', async 
       const summaries = find(renderer(() => Settings({ focus: 'general', indexing: true }))(), 'settings-page-summaries')
       expect(summaries.props.hidden).toBe(true)
       const summary = find(summaries, 'settings-summary-timing')
-      expect(summary.props.value).toBe('after-call')
+      expect(summary.props['aria-checked']).toBe(true)
       expect(find(summaries, 'summary-timing-description').props.children).toBe(t('Memuar writes a summary when the transcript is ready.'))
     }
   } finally { setLanguage('en') }
@@ -2051,7 +2051,7 @@ it('associates each timing select with its exact visible name before and after c
     indexing = searching
     for (const [pageId, focus, timings] of [
       ['settings-page-recording', 'recording', [['settings-transcription-timing', 'Transcribe']]],
-      ['settings-page-summaries', 'summaries', [['settings-summary-timing', 'Summary']]],
+      ['settings-page-summaries', 'summaries', [['settings-summary-timing', 'Create a summary automatically after recording']]],
     ] as const) {
       const page = find(renderer(() => Settings({ focus, indexing }))(), pageId)
       const labels: ReactElement<any>[] = []
@@ -2065,7 +2065,7 @@ it('associates each timing select with its exact visible name before and after c
       visit(page)
       for (const [id, name] of timings) {
         const control = find(page, id)
-        expect(control.type).toBe('select')
+        expect(control.type).toBe(id === 'settings-summary-timing' ? (await import('../src/renderer/src/components/SettingsToggle')).SettingsToggle : 'select')
         expect(labels.filter(label => label.props.htmlFor === control.props.id).map(label => label.props.children)).toEqual([name])
       }
     }

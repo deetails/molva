@@ -103,6 +103,8 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   autoExportFolder?: string
   /** the folder whose "Save earlier meetings" was answered: asked again only for a new folder */
   autoExportAsked?: string
+  /** the folder of the last "Save Markdown…": the save panel opens there next time */
+  shareExportFolder?: string
   /** first-use warnings shown: 'share' once before the first share, 'backup' before the first backup */
   outgoingNoticeShown?: string[]
   /** each meeting's recording goes to the folder too, next to its Markdown; off unless turned on */

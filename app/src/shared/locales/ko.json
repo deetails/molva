@@ -1180,5 +1180,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "녹음 후 자동으로 요약 만들기",
+  "Saved to {path}": "{path}에 저장됨",
+  "Decisions and agreements": "결정 및 합의",
+  "Open the folder with the saved meeting": "저장된 회의 폴더 열기"
 }

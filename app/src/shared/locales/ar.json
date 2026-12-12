@@ -1292,5 +1292,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "إنشاء ملخص تلقائيًا بعد التسجيل",
+  "Saved to {path}": "تم الحفظ في {path}",
+  "Decisions and agreements": "القرارات والاتفاقات",
+  "Open the folder with the saved meeting": "فتح مجلد الاجتماع المحفوظ"
 }

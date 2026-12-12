@@ -174,7 +174,7 @@ describe('hookReadAhead', () => {
     expect(s.read[1].startsWith(s.read[0])).toBe(true)
     await s.at(12, segs)
     await s.stop()
-    expect(s.read.at(-1)).toBe(readAheadText(transcriptText(s.store.segments(s.m.id)).split('\n')))
+    expect(s.read.at(-1)).toBe(readAheadText(transcriptText(s.store.segments(s.m.id), { timestamps: true }).split('\n')))
   })
   it('one read at a time: checks while one is still going add no second', async () => {
     let open!: () => void
@@ -217,7 +217,7 @@ describe('hookReadAhead', () => {
     const parts = s.ahead.parts(s.m.id)
     expect(parts.map((p) => p.summary)).toEqual(s.chats.map((_c, i) => `- summary ${i + 1}`))
     // parts follow on from each other from the first line
-    const lines = transcriptText(s.store.segments(s.m.id)).split('\n')
+    const lines = transcriptText(s.store.segments(s.m.id), { timestamps: true }).split('\n')
     expect(parts.flatMap((p) => p.lines)).toEqual(lines.slice(0, parts.flatMap((p) => p.lines).length))
     // and what is read ahead is the open part's summary prompt
     expect(s.read.at(-1)!.startsWith(summaryHead(parts.length + 1))).toBe(true)

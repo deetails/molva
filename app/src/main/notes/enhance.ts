@@ -2,7 +2,7 @@ import { AUDIO_SPEAKER } from '../../shared/audioUpload'
 import { inRoom, micVoice } from '../../shared/micVoice'
 import { REWRITE_NOTE_MAX } from '../../shared/rewriteNote'
 import type { Person, Segment } from '../store'
-import { LOCALES } from '../../shared/i18n'
+import { LOCALES, msg, tIn } from '../../shared/i18n'
 import { respell, spellingLine, type MeetingWords } from '../vocab'
 import type { SummaryTemplate } from '../../shared/summaryTemplates'
 import { sharedTokens, tokens } from '../asr/echo'
@@ -66,17 +66,49 @@ export function summarySegments(segments: Segment[]): Segment[] {
   })
 }
 
-export function transcriptText(segments: Segment[]): string {
+/** h:mm:ss for a point in the recording, as the summary's bullets cite it */
+export function formatTimecode(ms: number): string {
+  const total = Math.max(0, Math.round(ms / 1000))
+  const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+export function transcriptText(segments: Segment[], o: { label?: string; timestamps?: boolean } = {}): string {
   const mixedMic = segments.some(micVoice)
-  const turns: Array<{ who: string; text: string }> = []
+  const label = o.label || 'Them'
+  const turns: Array<{ who: string; text: string; startMs: number }> = []
   for (const s of segments) {
-    const w = summarySpeaker(s, mixedMic)
+    const named = summarySpeaker(s, mixedMic)
+    const w = named === 'Them' ? label : named
     const last = turns.at(-1)
     if (last && last.who === w) last.text += ` ${s.text}`
-    else turns.push({ who: w, text: s.text })
+    else turns.push({ who: w, text: s.text, startMs: s.startMs })
   }
-  return turns.map((t) => `${t.who}: ${t.text}`).join('\n')
+  return turns.map((t) => `${o.timestamps ? `[${formatTimecode(t.startMs)}] ` : ''}${t.who}: ${t.text}`).join('\n')
 }
+
+/** whisper's names for languages, as locale ids, for labels and headings written in the meeting's language */
+const LANGUAGE_CODES: Record<string, string> = {
+  russian: 'ru', english: 'en', ukrainian: 'uk', german: 'de', french: 'fr', spanish: 'es', italian: 'it',
+  portuguese: 'pt', polish: 'pl', turkish: 'tr', dutch: 'nl', czech: 'cs', danish: 'da', finnish: 'fi',
+  swedish: 'sv', norwegian: 'nb', romanian: 'ro', hungarian: 'hu', greek: 'el', bulgarian: 'bg',
+  japanese: 'ja', korean: 'ko', chinese: 'zh-CN', arabic: 'ar', hebrew: 'he', hindi: 'hi', thai: 'th',
+  vietnamese: 'vi', indonesian: 'id', malay: 'ms',
+}
+
+/** the locale a prompt's labels are written in: the summary language picked, else the meeting's */
+export function promptLocale(summaryLanguage: string | null | undefined, language: string | null | undefined): string {
+  if (summaryLanguage) return summaryLanguage
+  const l = (language ?? '').trim().toLowerCase()
+  if (!l) return 'en'
+  return LANGUAGE_CODES[l] ?? l.split(/[-_]/)[0]
+}
+
+/** the heading of the summary's decisions block, translated in the prompt's language */
+export const DECISIONS_HEADING = msg('Decisions and agreements')
+
+/** the label for unnamed remote speech in the prompt's language ("Собеседники" in Russian, "Them" in English) */
+export const themLabel = (locale: string): string => tIn(locale, 'Them')
 
 type PromptInput = {
   title: string; attendees: Person[]; mine: string; transcript: string; language: string; note?: string
@@ -99,6 +131,12 @@ type PromptInput = {
   knownParticipants?: string[]
   /** how many people were in the meeting, owner included; upperBound: at most that many */
   peopleCount?: { count: number; upperBound: boolean }
+  /** the locale the notes are written in; labels and required headings follow it */
+  locale?: string
+  /** the transcript's label for unnamed remote speech ("Собеседники" in Russian) */
+  speakerLabel?: string
+  /** the transcript has lines from that label (worked out from the transcript when left out) */
+  unnamed?: boolean
 }
 
 /**
@@ -114,7 +152,7 @@ export const transcriptHead = `Here is the transcript of a meeting. Each line st
  * unnamed: the transcript has lines from "Them". Said only then: a small model given the example words wrote "The other person" for someone whose every line carried her name (#36).
  * voices: it has lines from "Speaker 1", "Speaker 2"… (voices told apart by sound, main/voices). Said only then too, for the same reason: words about labels a transcript doesn't have only invite the model to use them.
  */
-export const peopleRuleFor = (unnamed: boolean, voices = false): string => `- People: use their names when known, and "You" for the person these notes are for.${unnamed ? ' "Them" is not a name and may cover several unidentified remote speakers. Describe the speaker only when supported, or leave out who said it.' : ''} "Audio" labels an unidentified recording, not a person.${voices ? ' "Speaker 1", "Speaker 2"… are voices told apart by sound, not names: one person each for the whole meeting. Keep each label exactly; never guess which invited person it is.' : ''} Never make up a name.`
+export const peopleRuleFor = (unnamed: boolean, voices = false, label = 'Them'): string => `- People: use their names when known, and "You" for the person these notes are for.${unnamed ? ` "${label}" is not a name and may cover several unidentified remote speakers. Describe the speaker only when supported, or leave out who said it.` : ''} "Audio" labels an unidentified recording, not a person.${voices ? ' "Speaker 1", "Speaker 2"… are voices told apart by sound, not names: one person each for the whole meeting. Keep each label exactly; never guess which invited person it is.' : ''} Never make up a name.`
 /** for answers across meetings, which may have either kind of line */
 export const peopleRule = peopleRuleFor(true, true)
 
@@ -137,13 +175,22 @@ export function enhancePrompt(i: PromptInput): string {
   const mins = i.minutes != null ? Math.max(1, Math.round(i.minutes)) : undefined
   // told "**You:**" is for the person the notes are for, a model put it on a next step of a meeting where no line says "You"
   const noYou = i.noYou ?? noYouIn(i.parts ? '' : i.transcript)
+  const label = i.speakerLabel || 'Them'
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const prefix = '(?:\\[[^\\]]+\\]\\s*)?'
+  const unnamed = i.unnamed ?? (!!i.parts || !i.transcript || new RegExp(`^${prefix}${escaped}: `, 'm').test(i.transcript))
+  const voices = !!i.parts || !i.transcript || new RegExp(`^${prefix}Speaker \\d+: `, 'm').test(i.transcript)
+  const locale = i.locale || 'en'
+  const decisions = tIn(locale, DECISIONS_HEADING)
   const roster = i.speakers?.length ? [`Speaker labels observed in the transcript: ${JSON.stringify(i.speakers)}. Use them where attribution matters and the transcript supports it.`] : []
   const knownParticipants = i.knownParticipants ?? i.template?.participants ?? []
   const countRule = i.peopleCount ? [`The meeting has ${i.peopleCount.upperBound ? 'at most' : 'exactly'} ${i.peopleCount.count} participant${i.peopleCount.count === 1 ? '' : 's'} including You. Do not invent more speakers than that.`] : []
+  const rules = summaryWritingRules(locale, label, decisions)
   if (i.template) return [
     ...(i.parts ? [`Here are notes on consecutive parts of a meeting. ${micRule}`, '<transcript>', i.transcript] : [transcriptHead + i.transcript]), '</transcript>',
+    ...(label !== 'Them' ? [`In this transcript "${label}" is the label for unidentified remote speech.`] : []),
     `Meeting: ${i.title}`,
-    peopleRuleFor(!!i.parts || !i.transcript || /^Them: /m.test(i.transcript), !!i.parts || !i.transcript || /^Speaker \d+: /m.test(i.transcript)),
+    peopleRuleFor(unnamed, voices, label),
     ...(noYou ? ['The transcript does not identify the owner. Do not assign any speaker label to the owner.'] : []),
     ...(i.oneMic ? ['Everyone was heard on one microphone. The provisional "You" labels do not establish who spoke.'] : []),
     ...roster,
@@ -152,6 +199,7 @@ export function enhancePrompt(i: PromptInput): string {
     ...(i.spelling ? [i.spelling] : []),
     ...(mine ? ['Use these personal notes as context, without inventing facts:', '<notes>', mine, '</notes>'] : []),
     'Write only the requested report in Markdown. Follow this summary template:', i.template.prompt,
+    ...rules,
     ...rewriteInstruction(i.note),
   ].join('\n')
   return [
@@ -163,8 +211,9 @@ export function enhancePrompt(i: PromptInput): string {
     'Write the notes for this meeting, which just ended, for "You" to read later: the work that was talked about, what was decided, and who will do what.',
     '',
     `Meeting: ${i.title || 'Untitled'}`,
-    `People invited: ${people.length ? people.join(', ') : 'not known'}.${noYou ? '' : ' "You" is the person these notes are for.'}${other && !i.speakers?.length && !/^Speaker \d+: /m.test(i.transcript) ? ` "Them" is ${other}.` : ''}`,
+    `People invited: ${people.length ? people.join(', ') : 'not known'}.${noYou ? '' : ' "You" is the person these notes are for.'}${other && !i.speakers?.length && !/^Speaker \d+: /m.test(i.transcript) ? ` "${label}" is ${other}.` : ''}`,
     ...roster,
+    ...(label !== 'Them' ? [`In this transcript "${label}" is the label for unidentified remote speech.`] : []),
     ...countRule,
     ...(noYou ? ['Nobody in this transcript is "You": the owner is not identified. Never write "You" for who said or will do something; use the voice\'s label.'] : []),
     ...(i.oneMic ? ['Nothing came from a call: everyone in the room was heard on one microphone, so every line says "You" whoever spoke. If several people talked, credit something to "You" only when the line itself makes clear who said it, and otherwise leave out who said it.'] : []),
@@ -175,14 +224,13 @@ export function enhancePrompt(i: PromptInput): string {
     i.summaryLanguage
       ? `- By default, write in ${lang}, headings too. A rewrite note asking for another language takes precedence over this default.`
       : `- Write in ${lang}, headings too.`,
-    // notes on the parts of a long meeting may say "Them" too, and a count with no transcript yet allows for the longer rule
-    peopleRuleFor(!!i.parts || !i.transcript || /^Them: /m.test(i.transcript), !!i.parts || !i.transcript || /^Speaker \d+: /m.test(i.transcript)),
+    // notes on the parts of a long meeting may say the label too, and a count with no transcript yet allows for the longer rule
+    peopleRuleFor(unnamed, voices, label),
     ...(i.spelling ? [i.spelling] : []),
     '- Markdown only. Start right away with the first "## " topic: no title, no introduction, nothing after the last bullet.',
     '- Notes are about the work: customers, deals and prices, numbers, plans, problems, launches, what each person is working on, what was decided. Leave out what was off topic: small talk, greetings, weekends and trips, hobbies, side projects, jokes, gear, errands and other personal chat, and talk about the call itself. Something personal goes in only if the meeting was about it.',
     '- One "## " section per topic, most important first, each named after what it is about in a few specific words (like "Pricing for Acme renewal" or "Desktop app launch", never "Discussion", "Updates" or "Topic 1"). Bring together what was said about one topic at different times. When people took turns giving their own updates, a section per person, like "## Maya\'s updates", works well.',
     '- Under each topic, "- " bullets with real substance: what was said, found, proposed or decided, and why. Keep the concrete details: names of customers and companies, numbers, prices, dates, tools, and who said it when that matters. A bullet is one full point of up to about 20 words, starting with the point (never "The team discussed"). More detail goes in "  - " bullets under it.',
-    '- A decision or an open question goes in its topic, said plainly ("Decided: no paid placements for now").',
     '- Cover the whole meeting, the end as well. A short meeting gets fewer sections, not thinner ones.',
     '- **Bold** rarely: a deadline, a big number or a key term, a few times in all.',
     ...(mine ? [
@@ -193,16 +241,35 @@ export function enhancePrompt(i: PromptInput): string {
     '- Use only what was said or typed. Never make anything up.',
     `- Last, "## Next steps" (in ${i.summaryLanguage ? 'the same language as the rest of the notes' : lang}) only if someone said they would do something after the meeting: one bullet each, as "- **Name:** what they will do, by when" (when only if it was said),${noYou ? '' : ' "**You:**" for the person these notes are for,'} plain words for someone without a name, like "**The designer:**". Leave out jokes and personal errands. Otherwise leave the section out.`,
     '',
+    ...rules,
     'The shape, with made-up placeholders:',
     '## <topic>',
-    '- <point>',
-    '  - <detail>',
+    '- [0:12:34] <point>',
+    '  - [0:13:02] <detail>',
+    `## ${decisions}`,
+    '- [0:20:10] <decision or agreement>',
     '## <topic>',
-    '- <point>',
+    '- [0:31:45] <point>',
     '## Next steps',
     '- **<Name>:** <task>, by <when>',
     ...rewriteInstruction(i.note),
   ].join('\n')
+}
+
+/**
+ * The rules every summary obeys whatever its template: timestamps, names as the transcript has them, an explicit
+ * decisions block, and no invented third parties or personal chatter.
+ */
+export function summaryWritingRules(locale: string, label: string, decisions: string): string[] {
+  return [
+    '- Every bullet starts with its timecode in the transcript\'s format, h:mm:ss in square brackets, copied from the line where that point was discussed: "- [0:12:34] …". Never invent a timecode.',
+    '- Write product, brand and tool names exactly as the transcript spells them (for example "Grok Bot" stays "Grok Bot"); never replace them with a different, similar product.',
+    locale.toLowerCase().startsWith('ru')
+      ? '- Never address a participant with "ты" or "Ты": use their name or the plural "вы".'
+      : '- Address people by name or with the polite form of the language; never use an informal "you" for a participant.',
+    `- Put decisions and agreements in their own "## ${decisions}" section, with one bullet each, before "## Next steps". If the meeting reached none, leave the section out.`,
+    '- Do not invent names or bring in third parties mentioned only in passing, and leave personal small talk out. Keep every key outcome of the meeting.',
+  ]
 }
 
 /** Their requested presentation overrides the defaults, never the meeting's facts. */
@@ -214,15 +281,21 @@ function rewriteInstruction(note?: string): string[] {
 /** How part n's summary prompt starts, its transcript right after: the same whatever comes later, so it can be read in early */
 export const summaryHead = (n: number) => `Here is part ${n} of a long meeting's transcript. ${micRule}\n<transcript>\n`
 
-export function summaryPrompt(part: string, n: number, language: string): string {
+export function summaryPrompt(part: string, n: number, language: string, locale = 'en', label = 'Them'): string {
   const lang = language || 'the language the transcript is in'
+  const decisions = tIn(locale, DECISIONS_HEADING)
   return [
     summaryHead(n) + part, '</transcript>',
     '',
+    ...(label !== 'Them' ? [`In this transcript "${label}" is the label for unidentified remote speech.`] : []),
     `Write compact notes on this part only, in ${lang}: every topic discussed with its concrete details (numbers, dates, names, tools, examples), what was decided, open questions, and who agreed to do what.`,
-    peopleRuleFor(!part || /^Them: /m.test(part), !part || /\bSpeaker \d+\b/.test(part)),
+    peopleRuleFor(!part || new RegExp(`^(?:\\[[^\\]]+\\]\\s*)?${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: `, 'm').test(part), !part || /\bSpeaker \d+\b/.test(part), label),
     'Carry speaker labels through to these notes when attribution matters. Leave attribution open for unidentified voices.',
-    'Short "- " bullets grouped under a "### " line naming the topic. Nothing else: no introduction, no closing line.',
+    '- Every bullet starts with a timecode copied from the transcript line, h:mm:ss in square brackets: "- [0:12:34] …". Never invent one.',
+    '- Keep product, brand and tool names exactly as the transcript spells them; never swap in a similar product.',
+    locale.toLowerCase().startsWith('ru') ? '- Never address a participant with "ты" or "Ты"; use their name or "вы".' : '- Address people by name or politely; never use an informal "you" for a participant.',
+    `- Decisions and agreements of this part go in a short "### ${decisions}" block.`,
+    '- Short "- " bullets grouped under a "### " line naming the topic. Nothing else: no introduction, no closing line.',
   ].join('\n')
 }
 
@@ -304,6 +377,19 @@ export function tidyNotes(md: string, keepProse = false): string {
   return lines.slice(first, last + 1).join('\n').trim()
 }
 
+/**
+ * The last pass over a summary: an English label or heading the model copied from the prompt never reaches notes in
+ * another language, and the required decisions block keeps the language's heading.
+ */
+export function finalizeSummary(md: string, locale: string, label = 'Them'): string {
+  if (locale.toLowerCase().startsWith('en')) return md
+  const decisions = tIn(locale, DECISIONS_HEADING)
+  let out = md
+  if (label && label !== 'Them') out = out.replace(/(?<![\p{L}])Them(?![\p{L}])/gu, label)
+  out = out.replace(/^(\s*#{2,6}\s*)Decisions and agreements\s*$/gim, `$1${decisions}`)
+  return out
+}
+
 const words = (s: string) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
 const overlap = (a: Set<string>, b: Set<string>) => { let n = 0; for (const w of a) if (b.has(w)) n++; return n }
 
@@ -364,7 +450,7 @@ export function withoutCopies(md: string, mine: string): string {
 const OWNER = /^\s*[-*]\s+\*\*[^*\n]+:\*\*/m
 
 /** a room whose voices were told apart and none is "You" (enhancePrompt noYou) */
-export const noYouIn = (transcript: string): boolean => /^Speaker \d+: /m.test(transcript) && !/^You: /m.test(transcript)
+export const noYouIn = (transcript: string): boolean => /^(?:\[[^\]]+\]\s*)?Speaker \d+: /m.test(transcript) && !/^(?:\[[^\]]+\]\s*)?You: /m.test(transcript)
 
 const nextStepsPrompt = (language: string, noYou = false) =>
   `Now write only the "## Next steps" section (heading in ${language || 'the same language'}): one bullet per thing someone will do after the meeting, as "- **Name:** what they will do, by when" (the when only if it was said),${noYou ? ' the voice\'s "Speaker" label for a voice with no name (nobody here is "You")' : ' "You" for the person these notes are for'}, and plain words for who they are for someone without a name ("Them" is not a name). If nobody is to do anything, answer only NONE. Nothing else.`
@@ -441,15 +527,17 @@ export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: str
   input.signal?.throwIfAborted()
   const language = languageName(input.language)
   const summaryLanguage = LOCALES.find((l) => l.id === input.summaryLanguage)?.english
+  const locale = promptLocale(input.summaryLanguage, input.language)
+  const label = themLabel(locale)
   let first = Infinity, last = -Infinity
   for (const s of input.segments) { first = Math.min(first, s.startMs); last = Math.max(last, s.endMs) }
   const minutes = input.segments.length ? (last - first) / 60_000 : undefined
   const audible = summarySegments(input.segments)
   const mixedMic = audible.some(micVoice)
   const speakers = [...new Set(audible.map(s => summarySpeaker(s, mixedMic)).filter(s => !['You', 'Mic', 'Them', 'Audio'].includes(s)))]
-  const base = { note: input.note, title: input.meeting.title, attendees: input.meeting.attendees, mine: input.mine, language, summaryLanguage, minutes, me: input.me, spelling: input.words && spellingLine(input.words), oneMic: oneMic(audible), template: input.template, speakers }
+  const base = { note: input.note, title: input.meeting.title, attendees: input.meeting.attendees, mine: input.mine, language, summaryLanguage, minutes, me: input.me, spelling: input.words && spellingLine(input.words), oneMic: oneMic(audible), template: input.template, speakers, locale, speakerLabel: label }
   const segments = input.words ? audible.map((x) => ({ ...x, text: respell(x.text, input.words!) })) : audible
-  let transcript = transcriptText(segments)
+  let transcript = transcriptText(segments, { label, timestamps: true })
   // worked out here, from the lines themselves: once a long meeting is notes on its parts there are none to tell by
   const noYou = noYouIn(transcript)
   let parts = false
@@ -476,7 +564,7 @@ export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: str
       input.signal?.throwIfAborted()
       const n = summaries.length + 1
       onPart?.(n, done.length + pieces.length)
-      summaries.push(tidyNotes(await llm.chat(summaryPrompt(piece, n, language), () => {}, { summary: true, maxTokens: SUMMARY_TOKENS })))
+      summaries.push(tidyNotes(await llm.chat(summaryPrompt(piece, n, language, locale, label), () => {}, { summary: true, maxTokens: SUMMARY_TOKENS })))
     }
     input.signal?.throwIfAborted()
     transcript = summaries.map((s, i) => `Part ${i + 1}:\n${s}`).join('\n')
@@ -509,5 +597,5 @@ export async function enhance(input: EnhanceInput, llm: Llm, onToken: (text: str
   if (written) input.titleLater?.((model) => model.chat([titlePrompt(summaryLanguage ? '' : language, input.me, input.meeting.attendees), ...(input.note?.trim() ? ['Use the language requested in this rewrite instruction for the title too; its other requests apply only to the notes:', JSON.stringify(input.note.slice(0, REWRITE_NOTE_MAX).trim())] : [])].join('\n'), () => {}, { maxTokens: 40, before: [prompt, written], temperature: 0.3 })
     .then((raw) => cleanTitle(raw, input.me), (e) => { console.error('a title from the notes failed', e); return '' }))
   input.signal?.throwIfAborted()
-  return markMine(withoutCopies(md, input.mine), input.mine)
+  return finalizeSummary(markMine(withoutCopies(md, input.mine), input.mine), locale, label)
 }

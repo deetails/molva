@@ -116,6 +116,8 @@ type Opts = Target & {
     onFailed?: (f: { track: Track; error: unknown; never: boolean }) => void
     /** whisper has both tracks from now on: Parakeet can't keep up here and whisper can (asr/index.ts) */
     handedOff?: () => boolean
+    /** this language is read by another engine (GigaAM on a Russian meeting): Parakeet never takes it */
+    skipFor?: (language: string) => boolean
   }
 }
 
@@ -250,8 +252,11 @@ export function createTranscriber(o: Opts): Transcribe {
     toldUncovered.add(language)
     try { pk.onUncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) }
   }
+  /** Parakeet reads this language here: it knows it and no other engine owns it */
+  const pkHandles = (language: string | null | undefined): boolean =>
+    !!pk && parakeetCovers(language) && !(language && pk.skipFor?.(language))
   const route = (track: Track, language: string | undefined): Engine => {
-    const r = engineFor({ parakeet: !!pk, language, fellBack: fell[track] || !!pk?.handedOff?.() })
+    const r = engineFor({ parakeet: !!pk && !(language && pk.skipFor?.(language)), language, fellBack: fell[track] || !!pk?.handedOff?.() })
     // not known yet: whisper only hears the language, nobody has the track
     if (pk && language && reader[track] !== r.engine) { reader[track] = r.engine; try { pk.onEngine?.(track, r.engine, r.why) } catch (e) { console.error('telling who reads a track failed', e) } }
     return r.engine
@@ -386,7 +391,7 @@ export function createTranscriber(o: Opts): Transcribe {
     }
     if (r.language !== 'auto') { o.onDetected?.(languageName(r.language)); o.onDetectedChunk?.(c, languageName(r.language)) }
     if (pk && (aside || !had) && r.language !== 'auto' && r.text.trim()) {
-      if (parakeetCovers(r.language) && !aside && r.prob >= MIN_LOCK_PROB) {
+      if (pkHandles(r.language) && !aside && r.prob >= MIN_LOCK_PROB) {
         // whisper clearly heard a language Parakeet covers: Parakeet's reading of the chunk is the better one, unless
         // it looks unsure itself (the track is not locked yet, so even a short chunk's doubt counts here)
         const p = fell[c.track] ? 'failed' : await tryParakeet(c)

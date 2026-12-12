@@ -337,8 +337,8 @@ describe('enhance', () => {
       seg('me', 2500, speech),
       seg('me', 3800, 'I can share the rubric.', 'Maya Chen'),
     ] }, llm, () => {})
-    expect(prompts[0]).toContain(`Speaker 1: ${speech}\nMic: Yes. Can we have an extension on that assignment? ${speech}`)
-    expect(prompts[0]).toContain('Maya Chen: I can share the rubric.')
+    expect(prompts[0]).toContain(`[0:00:00] Speaker 1: ${speech}\n[0:00:00] Mic: Yes. Can we have an extension on that assignment? ${speech}`)
+    expect(prompts[0]).toContain('[0:00:04] Maya Chen: I can share the rubric.')
     expect(prompts[0]).not.toContain(speech.toLowerCase())
     expect(prompts[0]).not.toMatch(/Confirmed echo|Hidden echo/)
   })
@@ -431,7 +431,7 @@ describe('enhance', () => {
     expect(md).toBe('## Done\n- **You:** x')
   })
   it.each([undefined, 'Write a shorter summary in Spanish'])('a long meeting reuses part summaries and applies the rewrite note only to the final summary (%s)', async note => {
-    const lines = transcriptText(segs).split('\n')
+    const lines = transcriptText(segs, { timestamps: true }).split('\n')
     const earlier = [{ lines: lines.slice(0, 150), summary: '- early topic0' }]
     const summarised: string[] = []
     const parts: Array<[number, number]> = []
@@ -583,7 +583,7 @@ describe('summary language preference', () => {
       chat: async (prompt) => { prompts.push(prompt); return '## Plan\n- **You:** Send it.' },
     }
     await enhance({ meeting: { title: '', attendees: [] }, mine: '', segments, language: 'es', summaryLanguage: 'de' }, llm, () => {}, undefined,
-      [{ lines: transcriptText(segments).split('\n'), summary: '### Plan\n- Enviar el plan.' }])
+      [{ lines: transcriptText(segments, { timestamps: true }).split('\n'), summary: '### Plan\n- Enviar el plan.' }])
     expect(prompts).toHaveLength(1)
     expect(prompts[0]).toContain('Enviar el plan.')
     expect(prompts[0]).toContain('By default, write in German')

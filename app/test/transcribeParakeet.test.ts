@@ -414,3 +414,14 @@ describe('a language Parakeet does not cover is told at once, so the bigger whis
     } finally { restore.mockRestore() }
   })
 })
+
+describe('GigaAM owns Russian meetings', () => {
+  it('Parakeet is never asked for Russian when another engine owns it', async () => {
+    const w = await stub(() => whisperSays('привет, как дела', 'russian', 0.99))
+    const pk = await stub(() => parakeetSays('Hello there.'))
+    const tr = createTranscriber({ url: w.url, language: () => 'ru', parakeet: { url: pk.url, skipFor: (l) => l === 'ru' } })
+    expect((await tr(chunk('them', 0))).map((l) => l.text)).toEqual(['привет, как дела'])
+    expect(pk.seen).toHaveLength(0)
+    expect(w.seen[0].fields.language).toBe('ru')
+  })
+})

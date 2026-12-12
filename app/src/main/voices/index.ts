@@ -29,8 +29,21 @@ import type { VoicesRequest } from './worker'
  */
 export const VOICES_VERSION = 2
 
-  /** The summary waits this long for the voices, so it is written with them; past it the summary goes first and the labels land after it */
-  export const VOICES_WAIT_MS = 2 * 60_000
+/** The shortest wait for the voices, so a short meeting's summary is written with them */
+export const VOICES_WAIT_MIN_MS = 5 * 60_000
+/** The longest wait: past it the summary goes first and the labels land after it */
+export const VOICES_WAIT_MAX_MS = 15 * 60_000
+/**
+ * How long the summary waits for the voices: 2 s per minute of recording, at least 5 minutes and at most 15.
+ * A 140-minute meeting's pass took about 143 s, so the old flat 2 minutes sent the summary first. The wait only
+ * paces the summary: past it the pass still finishes and its labels land afterwards.
+ */
+export function voicesWaitMs(recordingMs: number): number {
+  const byLength = Math.max(0, recordingMs) / 30
+  return Math.min(VOICES_WAIT_MAX_MS, Math.max(VOICES_WAIT_MIN_MS, byLength))
+}
+/** kept for callers that only need the old floor */
+export const VOICES_WAIT_MS = VOICES_WAIT_MIN_MS
 
   /** A title rule's participant count: the whole meeting, the recording owner included. */
   export type SpeakerLimit = { count: number; upperBound: boolean }
@@ -169,7 +182,10 @@ export function hookVoices(p: {
     async forSummary(id: string): Promise<void> {
       const job = run(id)
       let timer: NodeJS.Timeout | undefined
-      const late = await Promise.race([job.then(() => false), new Promise<boolean>(r => { timer = setTimeout(() => r(true), p.summaryWaitMs ?? VOICES_WAIT_MS) })])
+      const m = p.store.meeting(id)
+      const duration = m ? (m.durationMs ?? (m.startedAt && m.endedAt ? m.endedAt - m.startedAt : 0)) : 0
+      const wait = p.summaryWaitMs ?? voicesWaitMs(duration)
+      const late = await Promise.race([job.then(() => false), new Promise<boolean>(r => { timer = setTimeout(() => r(true), wait) })])
       clearTimeout(timer)
       if (late) { log('voices: the summary goes first, the voices are told apart after it'); p.queue.later(id, 'voices') }
     },

@@ -1213,5 +1213,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "Összefoglaló automatikus készítése felvétel után",
+  "Saved to {path}": "Mentve ide: {path}",
+  "Decisions and agreements": "Döntések és megállapodások",
+  "Open the folder with the saved meeting": "A mentett megbeszélés mappájának megnyitása"
 }

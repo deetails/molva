@@ -4,7 +4,7 @@ import type { Meeting, Segment, Store } from '../store'
 import type { NotesModel } from './model'
 import type { Queue } from './queue'
 import { READ_BACKLOG_MS } from './queue'
-import { cutTurn, languageName, partBudget, reusable, summaryHead, summaryPrompt, summarySegments, summarySpeaker, SUMMARY_TOKENS, tidyNotes, transcriptHead, transcriptText, wholeBudget, type PartSummary } from './enhance'
+import { cutTurn, languageName, partBudget, promptLocale, reusable, summaryHead, summaryPrompt, summarySegments, summarySpeaker, SUMMARY_TOKENS, themLabel, tidyNotes, transcriptHead, transcriptText, wholeBudget, type PartSummary } from './enhance'
 
 /**
  * Reading a meeting into the notes model while it is recorded, so the notes start within seconds of stopping
@@ -43,7 +43,7 @@ export const STEP_CHARS = 8000
  * SETTLE_MS before now. The last turn is held back, as the same voice may go on. final: the meeting is over and
  * every line is in.
  */
-export function stableTurns(segments: Segment[], nowMs: number, o: { final?: boolean } = {}): { lines: string[]; untilMs: number; segments: Segment[] } {
+export function stableTurns(segments: Segment[], nowMs: number, o: { final?: boolean; label?: string; timestamps?: boolean } = {}): { lines: string[]; untilMs: number; segments: Segment[] } {
   const cutoff = o.final ? Infinity : nowMs - SETTLE_MS
   const taken: Segment[] = []
   for (const s of summarySegments(segments)) {
@@ -51,7 +51,7 @@ export function stableTurns(segments: Segment[], nowMs: number, o: { final?: boo
     taken.push(s)
   }
   if (!taken.length) return { lines: [], untilMs: 0, segments: [] }
-  const lines = transcriptText(taken).split('\n')
+  const lines = transcriptText(taken, { label: o.label, timestamps: o.timestamps }).split('\n')
   if (o.final) return { lines, untilMs: taken.at(-1)!.endMs, segments: taken }
   // the segments of the last turn are left for next time
   let k = taken.length
@@ -149,7 +149,10 @@ export function hookReadAhead(p: {
   const kept = new Map<string, PartSummary[]>()
 
   const job = (id: string, s: Session, final: boolean) => async (signal: AbortSignal) => {
-    const { lines: stable, untilMs } = stableTurns(p.store.segments(id), now() - s.startedAt, { final })
+    const meetingLanguage = p.store.meeting(id)?.language ?? p.language(id)
+    const locale = promptLocale(undefined, meetingLanguage)
+    const label = themLabel(locale)
+    const { lines: stable, untilMs } = stableTurns(p.store.segments(id), now() - s.startedAt, { final, label, timestamps: true })
     if (!stable.length) return
     const llm = await p.model.llm(signal)
     if (!llm.readAhead || signal.aborted) return
@@ -176,7 +179,7 @@ export function hookReadAhead(p: {
         // read in steps first (they can be stopped); the chat then only reads the question and writes
         await llm.readAhead(summaryHead(n) + part, signal)
         if (signal.aborted) return
-        const summary = tidyNotes(await llm.chat(summaryPrompt(part, n, language), () => {}, { summary: true, maxTokens: SUMMARY_TOKENS }))
+        const summary = tidyNotes(await llm.chat(summaryPrompt(part, n, language, locale, label), () => {}, { summary: true, maxTokens: SUMMARY_TOKENS }))
         if (signal.aborted) return
         s.parts.push({ lines: lines.slice(from, end), summary })
         from = end

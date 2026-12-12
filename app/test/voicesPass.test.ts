@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { openStore, type Store } from '../src/main/store'
 import { createQueue } from '../src/main/notes/queue'
-import { hookVoices, VOICES_VERSION, VOICES_WAIT_MS, type TellApart } from '../src/main/voices'
+import { hookVoices, voicesWaitMs, VOICES_VERSION, VOICES_WAIT_MAX_MS, VOICES_WAIT_MIN_MS, type TellApart } from '../src/main/voices'
 import { passedMeetings } from '../src/main/voices/passed'
 import { voiceModel } from '../src/main/voices/model'
 import { nativeDir, workerEnv } from '../src/main/voices/process'
@@ -254,8 +254,13 @@ describe('a meeting told apart by an older pass gets its leftover lines filled i
 })
 
 describe('the summary waits for the voices, but not for long', () => {
-  it('two minutes at most', () => {
-    expect(VOICES_WAIT_MS).toBe(2 * 60_000)
+  it('grows with the recording: at least 5 minutes, 2 s a minute, at most 15', () => {
+    expect(voicesWaitMs(60_000)).toBe(VOICES_WAIT_MIN_MS)
+    // 140 minutes: 280 s of allowance, raised to the 5-minute floor (the pass took about 143 s)
+    expect(voicesWaitMs(140 * 60_000)).toBe(VOICES_WAIT_MIN_MS)
+    expect(voicesWaitMs(200 * 60_000)).toBe(400_000)
+    expect(voicesWaitMs(24 * 60 * 60_000)).toBe(VOICES_WAIT_MAX_MS)
+    expect(VOICES_WAIT_MAX_MS).toBe(15 * 60_000)
   })
   it('a slow pass is put behind the summary, and its labels land afterwards', async () => {
     const order: string[] = []

@@ -1283,5 +1283,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "Twórz podsumowanie automatycznie po nagraniu",
+  "Saved to {path}": "Zapisano w {path}",
+  "Decisions and agreements": "Decyzje i ustalenia",
+  "Open the folder with the saved meeting": "Otwórz folder z zapisanym spotkaniem"
 }

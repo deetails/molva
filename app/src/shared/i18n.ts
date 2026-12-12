@@ -100,6 +100,13 @@ export function onLanguage(l: () => void) {
 
 /** The text in the current language */
 export const t = (text: string, vars?: Vars) => translate(tables, current, text, vars)
+/** The text in a named language, whatever the interface is showing (prompts written in a meeting's language) */
+export const tIn = (lang: string | null | undefined, text: string, vars?: Vars) => {
+  const raw = typeof lang === 'string' ? lang : ''
+  const base = raw.split(/[-_]/)[0]
+  const id = isLocale(raw) ? raw : isLocale(base) ? base : 'en'
+  return translate(tables, id, text, vars)
+}
 /** Marks text to translate where it's shown (lists and constants); returns it unchanged */
 export const msg = (text: string) => text
 

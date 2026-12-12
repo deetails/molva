@@ -705,5 +705,9 @@
     "other": "{count} times"
   },
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "Create a summary automatically after recording",
+  "Saved to {path}": "Saved to {path}",
+  "Decisions and agreements": "Decisions and agreements",
+  "Open the folder with the saved meeting": "Open the folder with the saved meeting"
 }

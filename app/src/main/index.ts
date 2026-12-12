@@ -1526,7 +1526,7 @@ app.whenReady().then(() => {
   })
   // the mic picker under the note's bar: the mics, the chosen one, and switching while recording
   hookMics({ helper: micListHelper(process.platform) === 'system' || isFake() ? runHelper : audioHelper.run, settingsFile, send: (channel, payload) => win?.webContents.send(channel, payload) })
-  hookShare({ store, window: () => win, includeRecordingCredit: () => includesRecordingCredit(loadSettings(settingsFile)) })
+  hookShare({ store, window: () => win, includeRecordingCredit: () => includesRecordingCredit(loadSettings(settingsFile)), settingsFile, autoExportIndexFile: join(userDataDir(), 'auto-export.json') })
   // М-1 «Маски имён»: the pseudonymization engine's API (main/mask/ipc.ts documents it); off by default
   hookMask({ store, settingsFile, window: () => win, locale: () => localeOf(loadSettings(settingsFile), systemLocale()), includeRecordingCredit: () => includesRecordingCredit(loadSettings(settingsFile)) })
   const foldersChanged = () => { win?.webContents.send('folders:changed'); folderSuggestions.refresh() }

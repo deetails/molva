@@ -1237,5 +1237,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "Skapa en sammanfattning automatiskt efter inspelningen",
+  "Saved to {path}": "Sparat i {path}",
+  "Decisions and agreements": "Beslut och överenskommelser",
+  "Open the folder with the saved meeting": "Öppna mappen med det sparade mötet"
 }

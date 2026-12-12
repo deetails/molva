@@ -17,6 +17,7 @@ import { clipStart, hearsClip } from './speedCheck'
 import { createTranscriber, type Line, type Target, type Transcribe } from './transcribe'
 import { engineFor, parakeetCovers } from './parakeet'
 import { gigaamFor, withGigaam, type GigaamReading } from './gigaam'
+import { isRussianMeeting, withoutRussianLatinNoise } from './latinNoise'
 export type { GigaamReading } from './gigaam'
 import { meetingWords, respell, whisperPrompt } from '../vocab'
 import type { TranscriptPartial } from '../../shared/types'
@@ -307,6 +308,11 @@ export function hookTranscription(p: {
         srv.resetBudget()
         // no other meeting on it: a graphics card set aside earlier gets another chance (#156: it stayed off until a restart)
         if (!sessions.size) srv.gpuAgain(later ? 'a saved recording' : 'a new meeting')
+        const g = p.gigaam?.()
+        const gigaamOn = !!g && (p.gigaamOn?.() ?? later) && g.languages.some((l) => l.toLowerCase() === 'ru')
+        // GigaAM owns Russian speech: Parakeet covers Russian too, but beside GigaAM its readings on pauses are the
+        // short English insertions that showed up in Russian transcripts. It stands by for every other language.
+        const gigaamOwnsRussian = (language: string) => gigaamOn && isRussianMeeting(language)
         const pk = parakeetTrouble ? undefined : p.parakeet?.()
         const told = options?.language ?? whisperLanguage(spokenNow())
         const pidBeside = (name: string) => (p.pidFile ? join(dirname(p.pidFile), name) : undefined)
@@ -316,12 +322,12 @@ export function hookTranscription(p: {
         pkSrv?.resetBudget(); lidSrv?.resetBudget()
         // which engine and why, for reports: the kill switch, Parakeet not there yet, or who reads what
         console.info('ASR', `${later ? 'a saved recording' : 'meeting start'}: ${!pk ? `whisper (${basename(model)}) reads every language: ${p.parakeetOff?.() ?? (parakeetTrouble && `parakeet-server failed earlier (${parakeetTrouble}); it is tried again when Molva is next started`) ?? 'Parakeet is not in use on this computer (not downloaded and checked yet, or too slow here)'}`
-          : told ? (parakeetCovers(told) ? `Parakeet (${basename(pk.model)}) reads both tracks, the language is given as ${told}; whisper (${basename(model)}) stands by` : `whisper (${basename(model)}) reads both tracks: Parakeet does not know ${told}`)
+           : told ? (parakeetCovers(told) && !gigaamOwnsRussian(told) ? `Parakeet (${basename(pk.model)}) reads both tracks, the language is given as ${told}; whisper (${basename(model)}) stands by` : gigaamOwnsRussian(told) ? `GigaAM reads Russian; whisper (${basename(model)}) stands by, Parakeet is not used for ${told}` : `whisper (${basename(model)}) reads both tracks: Parakeet does not know ${told}`)
           : `Multi-language: whisper (${basename(pk.lid)}) hears each track's language first, then Parakeet (${basename(pk.model)}) reads the languages it covers and whisper (${basename(model)}) the rest`}`)
         // the models take a few seconds to load: start now, so the first chunk does not wait for them (not for a meeting read after it ends)
         if (!pk) { if (later || !p.afterMeeting?.()) url(srv).catch((e) => console.error('whisper-server did not start', e)) }
         else {
-          if (!told || parakeetCovers(told)) url(pkSrv!).catch((e) => console.error('parakeet-server did not start', e))
+          if (!told || (parakeetCovers(told) && !gigaamOwnsRussian(told))) url(pkSrv!).catch((e) => console.error('parakeet-server did not start', e))
           // the whisper that hears languages (Multi-language only); the bigger one starts when a track needs it
           if (!told) url(lidSrv ?? srv).catch((e) => console.error('whisper-server did not start', e))
         }
@@ -392,11 +398,9 @@ export function hookTranscription(p: {
           },
           onUncovered: (language: string) => { try { p.uncovered?.(language) } catch (e) { console.error('noting a language Parakeet does not cover failed', e) } },
         }
-        const g = p.gigaam?.()
-        const gigaamOn = !!g && (p.gigaamOn?.() ?? later) && g.languages.some((l) => l.toLowerCase() === 'ru')
         let detectedLanguage = options?.language ?? whisperLanguage(spokenNow())
         const detectedByChunk = new WeakMap<Chunk, string>()
-        transcribe = createTranscriber({ ...(parakeet ? { parakeet } : {}), ...(gigaamOn ? {
+        transcribe = createTranscriber({ ...(parakeet ? { parakeet: { ...parakeet, skipFor: gigaamOwnsRussian } } : {}), ...(gigaamOn ? {
           preferDetected: (language) => language.toLowerCase().split('-')[0] === 'ru',
           onDetected: (language) => { detectedLanguage = language === 'russian' ? 'ru' : language },
           onDetectedChunk: (chunk, language) => { detectedByChunk.set(chunk, language === 'russian' ? 'ru' : language) },
@@ -424,6 +428,15 @@ export function hookTranscription(p: {
                 log: (m) => console.warn('ASR', m),
               })
             }
+          }
+        }
+        // a Russian meeting: short Latin insertions a model makes on pauses are not part of what was said
+        if (transcribe) {
+          const read = transcribe
+          transcribe = async (c, o) => {
+            const lines = await read(c, o)
+            const language = options?.language ?? detectedByChunk.get(c) ?? detectedLanguage ?? whisperLanguage(spokenNow())
+            return isRussianMeeting(language) ? withoutRussianLatinNoise(lines) : lines
           }
         }
       } else {

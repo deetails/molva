@@ -1180,5 +1180,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "錄製後自動建立摘要",
+  "Saved to {path}": "已儲存至 {path}",
+  "Decisions and agreements": "決定與約定",
+  "Open the folder with the saved meeting": "開啟已儲存會議的資料夾"
 }

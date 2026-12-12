@@ -1213,5 +1213,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "রেকর্ডিংয়ের পরে স্বয়ংক্রিয়ভাবে সারাংশ তৈরি করুন",
+  "Saved to {path}": "{path}-এ সংরক্ষিত",
+  "Decisions and agreements": "সিদ্ধান্ত ও চুক্তি",
+  "Open the folder with the saved meeting": "সংরক্ষিত মিটিংয়ের ফোল্ডার খুলুন"
 }

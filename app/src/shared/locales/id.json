@@ -1180,5 +1180,9 @@
   "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
   "{count} times": {"one":"1 раз","other":"{count} раз"},
   "{people} people · {companies} companies": "{people} people · {companies} companies",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
+  "Create a summary automatically after recording": "Buat ringkasan secara otomatis setelah rekaman",
+  "Saved to {path}": "Disimpan di {path}",
+  "Decisions and agreements": "Keputusan dan kesepakatan",
+  "Open the folder with the saved meeting": "Buka folder rapat yang tersimpan"
 }

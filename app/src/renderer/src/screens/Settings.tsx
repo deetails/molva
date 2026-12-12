@@ -351,19 +351,13 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts, onR
           <div className="settings-group"><LoadingContent pending={!prefs} testId="settings-loading">
             <div className="settings-row">
               <div className="settings-row-copy">
-                <label htmlFor="settings-summary-timing" className="settings-label">{t('Summary')}</label>
+                <label htmlFor="settings-summary-timing" className="settings-label">{t('Create a summary automatically after recording')}</label>
                 <p id="summary-timing-description" className="settings-description">{summaryDescription}</p>
               </div>
-              <span className="settings-select-wrap">
-                <select id="settings-summary-timing" data-testid="settings-summary-timing" aria-describedby="summary-timing-description" className="settings-select" value={summaryTiming} disabled={!prefs || general.busy('summary-timing-retry')} onChange={e => {
-                  const value = e.target.value as typeof summaryTiming
-                  void general.save(async () => { await window.yogurt.settings.setSummaryTiming(value); setPrefs(p => p && { ...p, summaryTiming: value }) }, 'summary-timing-retry')
-                }}>
-                  <option value="after-call">{t('After the call')}</option>
-                  <option value="manual">{t('Manually')}</option>
-                </select>
-                <ChevronDown size={14} aria-hidden="true" />
-              </span>
+              <SettingsToggle id="settings-summary-timing" data-testid="settings-summary-timing" aria-describedby="summary-timing-description" role="switch" aria-checked={summaryTiming === 'after-call'} disabled={!prefs || general.busy('summary-timing-retry')} className="settings-toggle" onClick={() => {
+                const value = summaryTiming === 'after-call' ? 'manual' : 'after-call'
+                void general.save(async () => { await window.yogurt.settings.setSummaryTiming(value); setPrefs(p => p && { ...p, summaryTiming: value }) }, 'summary-timing-retry')
+              }}><span className="settings-toggle-knob" /></SettingsToggle>
             </div>
           </LoadingContent></div>
           <h2 className="settings-section-heading">{t('Summary')}</h2>

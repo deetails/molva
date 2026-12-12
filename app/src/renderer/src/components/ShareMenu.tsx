@@ -1,9 +1,9 @@
 import { usePopoverPresence } from '../motion'
 import { retryToast, toasts } from './TrashToast'
-import { Copy, Check, CircleAlert, FileDown, RotateCcw, ShareTray } from './Icons'
+import { Copy, Check, CircleAlert, FileDown, Folder, RotateCcw, ShareTray } from './Icons'
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { t } from '../../../shared/i18n'
-import { command, onMac } from '../keys'
+import { command, onMac, osWords } from '../keys'
 import { flushOpenNotes } from '../noteAutosave'
 import { shareTarget } from '../../../shared/exportNotes'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -13,13 +13,15 @@ import { MaskReview } from './mask/MaskReview'
 import type { MaskStatus } from '../../../shared/mask/api'
 import type { NoteStatus } from '../../../shared/types'
 
-type Feedback = { text: string; kind: 'copied' | 'saved' | 'notice' | 'error' }
+type Feedback = { text: string; kind: 'copied' | 'saved' | 'notice' | 'error'; path?: string }
 
 /** Copy choices stay beside the meeting controls. Saving before use protects the latest edits. */
 export function ShareMenu({ id, title, shown, status, hasEnhanced, beforeUse }: { id: string; title: string; shown: 'mine' | 'enhanced'; status: NoteStatus; hasEnhanced: boolean; beforeUse: () => Promise<boolean> }) {
   const [open, setOpen] = useState<false | 'pointer' | 'keyboard'>(false)
   const presence = usePopoverPresence(open)
   const [said, setSaid] = useState<Feedback>()
+  /** the folder with this meeting's saved file: its last export, or its auto-export copy */
+  const [savedFolder, setSavedFolder] = useState<string | null>()
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const items = useRef<Array<HTMLButtonElement | null>>([])
@@ -34,6 +36,12 @@ export function ShareMenu({ id, title, shown, status, hasEnhanced, beforeUse }: 
   const [introOpen, setIntroOpen] = useState(false)
   const maskedAfterIntro = useRef<(() => void) | null>(null)
   useEffect(() => { void window.yogurt.mask?.status().then(setMask, () => undefined) }, [id])
+  useEffect(() => {
+    let live = true
+    setSavedFolder(undefined)
+    void window.yogurt.share.folder(id).then((f) => { if (live) setSavedFolder(f) }, () => { if (live) setSavedFolder(null) })
+    return () => { live = false }
+  }, [id])
   const maskOn = mask?.enabled === true
   const runMasked = (fn: () => void) => {
     if (mask && !mask.introAccepted) { maskedAfterIntro.current = fn; setIntroOpen(true); return }
@@ -59,10 +67,10 @@ export function ShareMenu({ id, title, shown, status, hasEnhanced, beforeUse }: 
   }
   const cancelShare = () => { setConfirmOpen(false); pending.current = null }
 
-  const say = useCallback((text: string, kind: Feedback['kind'] = 'notice') => {
-    setSaid({ text, kind })
+  const say = useCallback((text: string, kind: Feedback['kind'] = 'notice', path?: string) => {
+    setSaid({ text, kind, path })
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => setSaid(undefined), 2000)
+    timer.current = setTimeout(() => setSaid(undefined), path ? 6000 : 2000)
   }, [])
   // a message belongs to the note it was said in
   useEffect(() => { setSaid(undefined); setOpen(false); return () => clearTimeout(timer.current) }, [id])
@@ -96,8 +104,11 @@ export function ShareMenu({ id, title, shown, status, hasEnhanced, beforeUse }: 
         }
       }
       const r = await window.yogurt.share.save(id, side)
-      if (r === 'saved') say(fellBack ? t('Saved your notes') : t('Saved'), 'saved')
-      else if (r === 'failed') failed(t("Couldn't save the file"))
+      if (r === 'saved') {
+        const path = await window.yogurt.share.lastSaved(id).catch(() => null)
+        void window.yogurt.share.folder(id).then(setSavedFolder, () => undefined)
+        say(path ? t('Saved to {path}', { path }) : fellBack ? t('Saved your notes') : t('Saved'), 'saved', path ?? undefined)
+      } else if (r === 'failed') failed(t("Couldn't save the file"))
     } catch { failed(t("Couldn't save the file")) }
     finally { exporting.current = false }
   }
@@ -138,11 +149,17 @@ export function ShareMenu({ id, title, shown, status, hasEnhanced, beforeUse }: 
       <div ref={root} className="relative flex items-center gap-1.5">
         {/* Feedback does not resize the titlebar controls or compete with the centered wordmark. */}
         <span data-testid="share-said" data-tone={said?.kind} role="status" aria-live="polite" aria-atomic="true"
-          className={`pointer-events-none absolute end-0 top-full z-20 mt-2 flex w-max max-w-[min(280px,calc(100vw-48px))] items-start gap-1.5 rounded-md text-xs text-muted ${said ? 'border border-line bg-float px-2.5 py-1.5 shadow-[var(--shadow-soft)]' : ''}`}>
+          className={`${said?.path ? '' : 'pointer-events-none'} absolute end-0 top-full z-20 mt-2 flex w-max max-w-[min(280px,calc(100vw-48px))] items-start gap-1.5 rounded-md text-xs text-muted ${said ? 'border border-line bg-float px-2.5 py-1.5 shadow-[var(--shadow-soft)]' : ''}`}>
           {said && <>
             {(said.kind === 'copied' || said.kind === 'saved') && <Check data-testid="share-success" size={12} aria-hidden="true" className="mt-px shrink-0" />}
             {said.kind === 'error' && <CircleAlert size={12} aria-hidden="true" className="mt-px shrink-0 text-danger" />}
-            {said.text}
+            <span className="min-w-0">
+              <span className="break-all">{said.text}</span>
+              {said.path && <button type="button" data-testid="share-reveal" className="ms-2 whitespace-nowrap font-medium text-accent hover:underline"
+                onClick={() => { void window.yogurt.share.reveal(id); setSaid(undefined) }}>
+                {osWords({ mac: t('Show in Finder'), windows: t('Show in File Explorer'), linux: t('Show in Files') })}
+              </button>}
+            </span>
           </>}
         </span>
         <button ref={button} data-testid="share-button" data-state={copied ? 'copied' : 'idle'} aria-haspopup="menu" aria-expanded={!!open} title={t('Share')}
@@ -183,6 +200,11 @@ export function ShareMenu({ id, title, shown, status, hasEnhanced, beforeUse }: 
                 <RotateCcw size={15} aria-hidden="true" className="flex-none text-muted" /><span className="flex-1">{t('Restore names from the clipboard…')}</span>
               </button>
             </>}
+            <div role="separator" className="meeting-menu-divider" />
+            <button ref={(el) => { items.current[9] = el }} role="menuitem" data-testid="share-open-folder" disabled={!savedFolder}
+              title={savedFolder ?? undefined} onClick={() => run(() => { void window.yogurt.share.openFolder(id) })} className={`${row} disabled:opacity-40`}>
+              <Folder size={15} aria-hidden="true" className="flex-none text-muted" />{t('Open the folder with the saved meeting')}
+            </button>
           </div>
         )}
       </div>

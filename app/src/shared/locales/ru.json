@@ -1277,5 +1277,9 @@
   "{count} more…": "ещё {count}…",
   "{count} times": "{count} раз",
   "{people} people · {companies} companies": "людей {people} · компаний {companies}",
-  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "„Спросить“ — подсветить на экране проверки и предложить «Скрыть» или «Оставить»."
+  "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "„Спросить“ — подсветить на экране проверки и предложить «Скрыть» или «Оставить».",
+  "Create a summary automatically after recording": "Создавать сводку автоматически после записи",
+  "Saved to {path}": "Сохранено в {path}",
+  "Decisions and agreements": "Решения и договорённости",
+  "Open the folder with the saved meeting": "Открыть папку с сохранённой встречей"
 }

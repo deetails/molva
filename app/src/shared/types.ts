@@ -202,8 +202,16 @@ export type YogurtApi = {
     appLink(x: number, y: number): Promise<boolean>
     /** puts the notes or the transcript on the clipboard as text and HTML; nothing: there was nothing to copy */
     copy(meetingId: string, what: 'notes' | 'transcript', side: 'mine' | 'enhanced'): Promise<'copied' | 'nothing' | 'failed'>
-    /** asks where to save a Markdown file, then writes it */
+    /** asks where to save a Markdown file (last folder, else Documents), then writes it */
     save(meetingId: string, side: 'mine' | 'enhanced'): Promise<'saved' | 'cancelled' | 'failed'>
+    /** the last export's path, shortened for the toast ("~/Documents/…"), or null */
+    lastSaved(meetingId: string): Promise<string | null>
+    /** shows the last export in Finder (File Explorer, Files) */
+    reveal(meetingId: string): Promise<boolean>
+    /** the folder with this meeting's last export, or its auto-export copy; null when neither is there */
+    folder(meetingId: string): Promise<string | null>
+    /** opens that folder */
+    openFolder(meetingId: string): Promise<boolean>
   }
   /** М-1 «Маски имён»: pseudonymization before the person copies or exports for an AI service (shared/mask/api.ts
    *  for the result types, main/mask/ipc.ts for the full contract). Nothing but one meeting's review model and
