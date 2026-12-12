@@ -139,6 +139,10 @@ export type YogurtApi = {
     retryStopSave(id: string): Promise<boolean>
     /** the person's own title (tidied; blank keeps the old one) */
     rename(id: string, title: string): Promise<void>
+    /** the part of the meeting that counts; nothing deletes lines */
+    setTrim(id: string, startMs: number | null, endMs: number | null): Promise<boolean>
+    /** one name for every line of that voice; null goes back to Them */
+    renameSpeaker(id: string, from: string, to: string | null): Promise<boolean>
     /** gone for good, audio too; refused while it records */
     delete(id: string): Promise<'deleted' | 'recording' | 'save-pending' | 'missing' | 'failed'>
     /** Delete in a list or a note: to the Trash, out of every list, search and chat until restored; refused while it records */
@@ -441,7 +445,7 @@ export type YogurtApi = {
     /** myName: what the person is called in meetings (their Mac's full name, macName, when they never changed it) */
     setMeetingReminders(value: MeetingReminders): Promise<void>
     setDetectMeetingsAutomatically(on: boolean): Promise<void>
-    get(): Promise<{ meetingReminders: MeetingReminders; detectMeetingsAutomatically: boolean; theme: Theme; openAtLogin: boolean; showInMenuBar: boolean; showNextMeeting: boolean; recordingIndicator: RecordingIndicator; notchAvailable: boolean; appVisibility: AppVisibility; /** the language picked; '' follows the Mac */ language: string; /** the language in use */ locale: string; /** the Mac's language, among Molva's */ systemLocale: string; myName: string; macName: string; /** a recording stops by itself when its call ends (off: ask first) */ stopWhenCallEnds: boolean; recordingReminder: boolean; liveTranscript: boolean; transcriptionTiming: TranscriptionTiming; summaryTiming: SummaryTiming; includeRecordingCredit: boolean; /** Settings → Beta: which of the things still being worked on are switched on */ beta: Record<import('./beta').BetaKey, boolean>; /** GigaAM, in Recording & notes: on when it is used (the automatic rule already resolved) */ gigaam: boolean; /** how big the GigaAM model is, in MB */ gigaamSizeMb: number; keepRecordings: boolean; /** personal jargon, spelled as typed */ jargon: string[]; /** the language people speak in meetings */ spoken: import('./spoken').Spoken; /** default summary language; '' follows the meeting */ summaryLanguage: string }>
+    get(): Promise<{ meetingReminders: MeetingReminders; detectMeetingsAutomatically: boolean; theme: Theme; openAtLogin: boolean; showInMenuBar: boolean; showNextMeeting: boolean; recordingIndicator: RecordingIndicator; notchAvailable: boolean; appVisibility: AppVisibility; /** the language picked; '' follows the Mac */ language: string; /** the language in use */ locale: string; /** the Mac's language, among Molva's */ systemLocale: string; myName: string; myNameSet: boolean; micUsesMyName: boolean; macName: string; /** a recording stops by itself when its call ends (off: ask first) */ stopWhenCallEnds: boolean; recordingReminder: boolean; liveTranscript: boolean; transcriptionTiming: TranscriptionTiming; summaryTiming: SummaryTiming; includeRecordingCredit: boolean; /** Settings → Beta: which of the things still being worked on are switched on */ beta: Record<import('./beta').BetaKey, boolean>; /** GigaAM, in Recording & notes: on when it is used (the automatic rule already resolved) */ gigaam: boolean; /** how big the GigaAM model is, in MB */ gigaamSizeMb: number; keepRecordings: boolean; /** personal jargon, spelled as typed */ jargon: string[]; /** explicit replacements: heard -> written */ glossary: import('./jargon').GlossaryPair[]; /** the language people speak in meetings */ spoken: import('./spoken').Spoken; /** default summary language; '' follows the meeting */ summaryLanguage: string }>
     /** blank goes back to the Mac's full name */
     setName(name: string): Promise<void>
     setTheme(v: Theme): Promise<void>
@@ -464,6 +468,10 @@ export type YogurtApi = {
     setKeepRecordings(on: boolean): Promise<void>
     /** saves the whole list; gives back what was kept */
     setJargon(terms: string[]): Promise<string[]>
+    /** explicit replacements: heard -> written; gives back what was kept */
+    setGlossary(pairs: import('./jargon').GlossaryPair[]): Promise<import('./jargon').GlossaryPair[]>
+    /** show the person's name instead of You on their own mic lines */
+    setMicUsesMyName(on: boolean): Promise<void>
     /** the interface language ('' follows the Mac); gives back the one now in use */
     setLanguage(id: string): Promise<string>
     setSummaryLanguage(id: string): Promise<void>

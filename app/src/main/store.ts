@@ -55,6 +55,9 @@ export type Meeting = {
   transcriptionAgain?: boolean
   /** when it was moved to the Trash; there it is out of every list, search and chat until restored */
   trashedAt?: number
+  /** the part of the recording that counts for the summary and exports; none is the whole meeting */
+  trimStartMs?: number | null
+  trimEndMs?: number | null
 }
 /** speaker: 'me' on the mic; on the other side the name the call app showed talking (callNames), null for Them */
 export type Segment = { id: number; meetingId: string; track: 'me' | 'them'; startMs: number; endMs: number; text: string; speaker: string | null
@@ -88,6 +91,8 @@ const toMeeting = (r: Row): Meeting => ({
   ...(r.event_calendar_source == null ? {} : { eventCalendarSource: String(r.event_calendar_source) }),
   ...(r.duration_ms == null ? {} : { durationMs: Number(r.duration_ms) }),
   ...(r.trashed_at == null ? {} : { trashedAt: Number(r.trashed_at) }),
+  ...(r.trim_start_ms == null ? {} : { trimStartMs: Number(r.trim_start_ms) }),
+  ...(r.trim_end_ms == null ? {} : { trimEndMs: Number(r.trim_end_ms) }),
 })
 const draftLine = (s: Omit<Segment, 'id'>) => ({ ...s, speaker: segmentSpeaker(s.speaker) })
 export const readDraftLines = (payload: unknown): Omit<Segment, 'id'>[] => JSON.parse(String(payload)).map(draftLine)
@@ -330,6 +335,9 @@ export class Store {
     if (!meetingCols.includes('duration_ms')) this.db.exec('ALTER TABLE meetings ADD COLUMN duration_ms INTEGER')
     if (!meetingCols.includes('language')) this.db.exec('ALTER TABLE meetings ADD COLUMN language TEXT')
     if (!meetingCols.includes('trashed_at')) this.db.exec('ALTER TABLE meetings ADD COLUMN trashed_at INTEGER')
+    // the part of a meeting that counts (trim.ts): no columns is the whole meeting, as before
+    if (!meetingCols.includes('trim_start_ms')) this.db.exec('ALTER TABLE meetings ADD COLUMN trim_start_ms INTEGER')
+    if (!meetingCols.includes('trim_end_ms')) this.db.exec('ALTER TABLE meetings ADD COLUMN trim_end_ms INTEGER')
     // Existing notes and older backups have no attendee edit history, including lists cleared by hand.
     if (!meetingCols.includes('keep_attendees')) this.db.exec('ALTER TABLE meetings ADD COLUMN keep_attendees INTEGER NOT NULL DEFAULT 1')
     // The person filed this meeting by hand at least once: rules never file it on their own again.
@@ -686,6 +694,32 @@ export class Store {
       for (const id of ids) del.run(id)
       this.db.exec('COMMIT')
     } catch (e) { this.db.exec('ROLLBACK'); throw e }
+  }
+
+  /** The part of a meeting that counts (shared/trim.ts); null, null is the whole meeting */
+  setTrim(meetingId: string, startMs: number | null, endMs: number | null): boolean {
+    if (!this.db.prepare('SELECT 1 FROM meetings WHERE id = ?').get(meetingId)) return false
+    this.db.prepare('UPDATE meetings SET trim_start_ms = ?, trim_end_ms = ? WHERE id = ?').run(startMs, endMs, meetingId)
+    return true
+  }
+
+  /** A voice's name for every line it said: the whole meeting, both sides (a room's other voices sit on the mic) */
+  renameSpeaker(meetingId: string, from: string, to: string | null): boolean {
+    const value = segmentSpeaker(to)
+    const row = this.db.prepare('SELECT speaker_order FROM meetings WHERE id = ?').get(meetingId) as Row | undefined
+    if (!row) return false
+    const result = this.db.prepare('UPDATE segments SET speaker = ? WHERE meeting_id = ? AND speaker = ?').run(value, meetingId, from)
+    if (!result.changes) return false
+    try {
+      const order = JSON.parse(String(row.speaker_order)) as string[]
+      const index = order.findIndex((x) => x === from)
+      if (index >= 0) {
+        if (value && !order.includes(value)) order[index] = value
+        else order.splice(index, 1)
+        this.db.prepare('UPDATE meetings SET speaker_order = ? WHERE id = ?').run(JSON.stringify(order), meetingId)
+      }
+    } catch (e) { console.warn('Could not update speaker colour order', e) }
+    return true
   }
 
   /** Who said each line, for the lines given (names from the call, settled after the meeting). */

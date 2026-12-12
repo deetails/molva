@@ -401,6 +401,35 @@ html.widget, .widget-pill[data-illustration] { --pill:#1C1B19;--pill-ink:#FAF9F6
 .bubble-me, .bubble-them { background: var(--control); }
 .bubble .line { border-radius: 4px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .bubble [data-playing]::before { content: none; }
+/* the meeting range: the beginning and/or end left out of the summary and exports */
+.meeting-range { display:flex; flex-direction:column; gap:6px; padding:8px 16px; border-bottom:1px solid var(--line); background:var(--float); font-size:12px; }
+.meeting-range-fields { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.meeting-range-label { font-weight:600; }
+.meeting-range-field { display:inline-flex; align-items:center; gap:5px; color:var(--muted); }
+.meeting-range-field input { width:64px; border:1px solid var(--line); border-radius:6px; padding:2px 6px; background:var(--bg); color:var(--ink); font-variant-numeric:tabular-nums; }
+.meeting-range-note, .meeting-range-regenerate { color:var(--muted); }
+.meeting-range-regenerate { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.meeting-range-error { color:var(--danger, #b3261e); }
+/* a long monologue cut at sentences, each part with the moment it starts */
+.long-part { display:block; }
+.long-part + .long-part { margin-top: 5px; }
+.long-part-time { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+/* a turn's range and speaker actions: quiet until the turn is pointed at */
+.transcript-turn { position: relative; }
+.turn-actions { position:absolute; top:-2px; inset-inline-end:-22px; opacity:0; color:var(--muted); padding:2px; border-radius:5px; transition:opacity var(--dur-micro) var(--ease-out); }
+.transcript-turn:hover .turn-actions, .transcript-turn:focus-within .turn-actions, .turn-actions[aria-expanded=true] { opacity:1; }
+.turn-actions:hover { background:var(--control); color:var(--ink); }
+.turn-menu { display:flex; flex-direction:column; gap:8px; max-width:min(90%,420px); padding:10px; border-radius:10px; background:var(--float); border:1px solid var(--line); box-shadow:var(--shadow); font-size:12px; }
+.turn-menu-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.turn-menu-actions button, .turn-menu-people button { border:1px solid var(--line); border-radius:7px; padding:3px 8px; background:var(--control); color:var(--ink); }
+.turn-menu-actions button:disabled { opacity:.5; }
+.turn-menu-people { display:flex; flex-wrap:wrap; gap:4px; }
+.turn-menu-name { display:flex; flex-direction:column; gap:6px; }
+.turn-menu-name label { display:flex; flex-direction:column; gap:3px; color:var(--muted); }
+.turn-menu-name input { border:1px solid var(--line); border-radius:7px; padding:4px 8px; background:var(--bg); color:var(--ink); }
+.transcript-excluded .bubble { opacity:.45; }
+.trim-excluded-note { padding-inline:4px; color:var(--muted); font-size:11px; font-style:italic; }
+
 .turn-time { opacity: 0; transition: opacity var(--dur-micro) var(--ease-out); }
 .transcript-turn:hover .turn-time, .transcript-turn:has([data-playing]) .turn-time { opacity: 1; }
 /* words not final yet: lighter, each new one fading in, three soft dots after them; once final they deepen in place */
@@ -665,7 +694,7 @@ input::selection, textarea::selection, .note-prose ::selection { background: var
 .main-window .note-notes-pane { overflow-y:auto;scrollbar-gutter:stable both-edges; }
 .note-notes-pane[hidden] { display:none; }
 .note-notes-body { padding-top:22px;padding-bottom:40px; }
-.note-transcript-pane { display:flex;contain:layout style;--transcript-inset:calc(max(0px,(100% - 860px)/2) + clamp(20px,calc(10cqw - 42px),48px)); }
+.note-transcript-pane { display:flex; flex-direction:column; contain:layout style;--transcript-inset:calc(max(0px,(100% - 860px)/2) + clamp(20px,calc(10cqw - 42px),48px)); }
 .transcript-turn { contain:layout style; }
 .note-footer { position:relative;anchor-name:--note-footer;flex:none;background:var(--bg);--note-footer-line:color-mix(in srgb,var(--line) 60%,var(--bg)); }
 .note-footer-bar { display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:var(--workspace-footer-height);padding:8px 24px;border-top:1px solid var(--note-footer-line); }

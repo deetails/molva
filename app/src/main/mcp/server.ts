@@ -1,5 +1,6 @@
 import { AUDIO_SPEAKER } from '../../shared/audioUpload'
 import { isMine, micVoice } from '../../shared/micVoice'
+import { mineLabel } from '../../shared/mineName'
 import { spokenLanguageName, type Spoken } from '../../shared/spoken'
 import type { ContextChip } from '../../shared/askContext'
 import { toMarkdownFile } from '../../shared/exportNotes'
@@ -176,7 +177,7 @@ export function createMcp(d: McpDeps): Mcp {
     const f = s.state === 'pending' && s.folderId ? d.store.folder(s.folderId) : undefined
     return f ? { id: f.id, name: f.name } : null
   }
-  const who = (speaker: string | null, track: Track) => (speaker === AUDIO_SPEAKER ? 'Audio' : speaker === 'me' || (track === 'me' && !micVoice({ track, speaker })) ? d.me() || 'You' : speaker || 'Them')
+  const who = (speaker: string | null, track: Track) => (speaker === AUDIO_SPEAKER ? 'Audio' : speaker === 'me' || (track === 'me' && !micVoice({ track, speaker })) ? d.me() && mineLabel('') ? mineLabel('') : d.me() || 'You' : speaker || 'Them')
   const events = (r: { status: CalendarStatus; events: CalEvent[] }) => {
     if (!r.events.length && r.status !== 'granted') {
       return r.status === 'unsupported' ? 'Memuar has no calendar on this computer. The person can add a calendar link in Memuar: Settings, Calendars.'

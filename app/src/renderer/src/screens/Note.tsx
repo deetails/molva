@@ -24,6 +24,7 @@ import { SummaryWaiting } from '../components/SummaryWaiting'
 import { Editor } from '../components/Editor'
 import { mergeNoteView } from '../noteMerge'
 import { Transcript } from '../components/Transcript'
+import { MeetingTrim } from '../components/MeetingTrim'
 import { Ask } from '../components/Chat'
 import { LevelBars } from '../components/LevelBars'
 import { RecordingTime } from '../components/RecordingTime'
@@ -174,6 +175,12 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
   const togglePause = async () => {
     const next = await controls.togglePause()
     if (next) setM(next)
+  }
+  const setTrim = async (startMs: number | null, endMs: number | null) => {
+    await window.yogurt.meetings.setTrim(id, startMs, endMs)
+  }
+  const renameSpeaker = async (from: string, to: string | null) => {
+    await window.yogurt.meetings.renameSpeaker(id, from, to)
   }
   const stopRecording = (pointer: boolean) => {
     if (!controls.stop()) return
@@ -497,7 +504,8 @@ export function Note({ id, onTitleChange, at, folderSuggestion, onSource, onResu
                 /> : manualSummary && notes.status === 'idle' ? <ManualSummary disabled={!generation || !!generation.reason} onGenerate={requestRewrite} /> : <Enhanced key={id} presentation={summaryState} focus={primary === 'notes' && at?.ms === null ? at : undefined} notes={notes} disabled={starting} onChange={(md) => { setEditedHere(true); const next = { ...current.current!, enhanced: md }; current.current = next; setNotes(next); enhancedSave.change(md) }} onBlur={enhancedSave.flush} onRetry={requestRewrite} />}
           </NoteReadingPane>
           {(primary === 'transcript' || transcriptVisited) && <section hidden={primary !== 'transcript'} id="note-transcript-panel" role="tabpanel" aria-labelledby="note-transcript-tab" className="note-content note-transcript-pane">
-            <Transcript notice={recording && waitingForTranscript ? { kind: m.transcriptionState === 'manual' ? 'manual-call' : 'after-call' } :
+            {primary === 'transcript' && !trashed && <MeetingTrim trim={{ startMs: m.trimStartMs, endMs: m.trimEndMs }} onSet={setTrim} regenerable={hasEnhanced} onRegenerate={requestRewrite} />}
+            <Transcript attendees={m.attendees} trim={{ startMs: m.trimStartMs, endMs: m.trimEndMs }} onSetTrim={setTrim} onRenameSpeaker={renameSpeaker} notice={recording && waitingForTranscript ? { kind: m.transcriptionState === 'manual' ? 'manual-call' : 'after-call' } :
               hasAudio && (m.transcriptionPending || !hasTranscript) || m.transcriptionState === 'waiting-model' || m.transcriptionState === 'waiting-recording'
                 ? transcriptionNotice(m.transcriptionState, () => void runTranscript(), recording || !!m.stopSavePending)
                 : !hasAudio && m.transcriptionState === 'error'

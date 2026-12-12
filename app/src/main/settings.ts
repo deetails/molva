@@ -8,7 +8,9 @@ import { isRecordingIndicator, type RecordingIndicator, type TranscriptionTiming
 import type { MeetingReminders } from '../shared/preCall'
 
 /** theme: light or dark regardless of the system; follows the system when left out. language: the interface's, the computer's when left out */
-export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what the person is called in their meetings; their Mac's full name when left out */ myName?: string
+export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what the person is called in their meetings; their Mac's full name when left out */ myName?: string;
+  /** show their name instead of "You" on their own mic lines, here and in exports; off unless turned on */
+  micUsesMyName?: boolean
   /** the first-run questions were shown (answered or put off): never asked again */
   welcomed?: boolean
   /** Only a new profile gets this marker; it survives permission restarts until onboarding finishes or a reminder choice is made. */
@@ -92,6 +94,8 @@ export type Settings = { theme?: 'light' | 'dark'; language?: string; /** what t
   hideEventsWithoutCallLink?: boolean
   /** names, products and acronyms to spell right in transcripts and notes (shared/jargon.ts) */
   jargon?: string[]
+  /** explicit replacements: what was heard -> how to write it (shared/jargon.ts) */
+  glossary?: import('../shared/jargon').GlossaryPair[]
   /** the language people speak in meetings: English only unless 'multi' or another language's code (shared/spoken.ts) */
   spoken?: Spoken
   /** the spoken language was written down once for a Russian interface (settings.ts): a language picked later is kept */

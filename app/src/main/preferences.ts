@@ -6,7 +6,7 @@ import { systemLocale } from './locale'
 import { PERMISSION_KINDS, type PermissionKind, type Permissions } from './permissions'
 import { firstRunPlan, missing, nudge } from '../shared/onboarding'
 import type { OnboardingPlan } from '../shared/types'
-import { cleanJargon } from '../shared/jargon'
+import { cleanGlossary, cleanJargon } from '../shared/jargon'
 import { isLocale, setLanguage } from '../shared/i18n'
 import { isSpoken, type Spoken } from '../shared/spoken'
 
@@ -125,7 +125,7 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     // what the Mac says, so a change in System Settings shows here
     // locale: every window (main, card, widget) shows the interface language
     // language: the one picked ('' is the Mac's); locale: the one in use; systemLocale: the Mac's, for the picker
-    return { meetingReminders: meetingRemindersSetting(s), detectMeetingsAutomatically: detectsMeetings(s), theme: s.theme ?? 'system', openAtLogin: d.loginOn(s.openAtLogin), showInMenuBar: visible.showInMenuBar, showNextMeeting: s.showNextMeeting !== false, recordingIndicator: visible.recordingIndicator, notchAvailable: os === 'darwin' && !!d.notchAvailable?.(), appVisibility: !visible.showInMenuBar ? 'dock' : visible.showInDock ? 'both' : 'menu-bar', language: isLocale(s.language) ? s.language : '', locale, systemLocale: systemLocale(), myName: s.myName?.trim() || d.macName(), macName: d.macName(), stopWhenCallEnds: stopsWhenCallEnds(s), recordingReminder: recordingReminderOn(s), liveTranscript: transcriptionTimingSetting(s) === 'live', transcriptionTiming: transcriptionTimingSetting(s), summaryTiming: summaryTimingSetting(s), includeRecordingCredit: includesRecordingCredit(s), beta: Object.fromEntries(BETA_FEATURES.map((f) => [f.key, betaOn(s, f.key)])) as Record<BetaKey, boolean>, gigaam: gigaamOn(s, locale), gigaamSizeMb: gigaamSizeMbSetting(s), keepRecordings: s.keepRecordings !== false, jargon: cleanJargon(s.jargon), spoken: spokenSetting(s, locale), summaryLanguage: summaryLanguageSetting(s) }
+    return { meetingReminders: meetingRemindersSetting(s), detectMeetingsAutomatically: detectsMeetings(s), theme: s.theme ?? 'system', openAtLogin: d.loginOn(s.openAtLogin), showInMenuBar: visible.showInMenuBar, showNextMeeting: s.showNextMeeting !== false, recordingIndicator: visible.recordingIndicator, notchAvailable: os === 'darwin' && !!d.notchAvailable?.(), appVisibility: !visible.showInMenuBar ? 'dock' : visible.showInDock ? 'both' : 'menu-bar', language: isLocale(s.language) ? s.language : '', locale, systemLocale: systemLocale(), myName: s.myName?.trim() || d.macName(), myNameSet: !!s.myName?.trim(), micUsesMyName: s.micUsesMyName === true, macName: d.macName(), stopWhenCallEnds: stopsWhenCallEnds(s), recordingReminder: recordingReminderOn(s), liveTranscript: transcriptionTimingSetting(s) === 'live', transcriptionTiming: transcriptionTimingSetting(s), summaryTiming: summaryTimingSetting(s), includeRecordingCredit: includesRecordingCredit(s), beta: Object.fromEntries(BETA_FEATURES.map((f) => [f.key, betaOn(s, f.key)])) as Record<BetaKey, boolean>, gigaam: gigaamOn(s, locale), gigaamSizeMb: gigaamSizeMbSetting(s), keepRecordings: s.keepRecordings !== false, jargon: cleanJargon(s.jargon), glossary: cleanGlossary(s.glossary), spoken: spokenSetting(s, locale), summaryLanguage: summaryLanguageSetting(s) }
   }
   ipcMain.handle('settings:get', read)
   let reminderChange = 0
@@ -150,6 +150,10 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     d.detectionChanged?.(value !== 'off')
   })
   // what the person is called in meetings (who "You" is when naming voices); blank: the Mac's full name again
+  ipcMain.handle('settings:mic-uses-my-name', (_e, on: unknown) => {
+    if (typeof on !== 'boolean') return
+    updateSettings(d.file, { micUsesMyName: on ? true : undefined })
+  })
   ipcMain.handle('settings:name', (_e, v: unknown) => {
     if (typeof v !== 'string') return
     const name = v.replace(/\s+/g, ' ').trim().slice(0, 80)
@@ -235,6 +239,13 @@ export function hookPreferences(d: { file: string; permissions: Permissions; ask
     return jargon
   }
   ipcMain.handle('settings:jargon', (_e, v: unknown) => setJargon(v))
+  // the glossary's extra replacements, cleaned like the page does
+  const setGlossary = (v: unknown): unknown[] => {
+    const glossary = cleanGlossary(v)
+    updateSettings(d.file, { glossary: glossary.length ? glossary : undefined })
+    return glossary
+  }
+  ipcMain.handle('settings:glossary', (_e, v: unknown) => setGlossary(v))
   // English only is the default outside Russian; Russian interfaces use the Russian default instead.
   const setSpoken = (v: unknown): boolean => {
     if (!isSpoken(v)) return false

@@ -10,6 +10,8 @@ import { productName, projectWebsite } from './project'
 import { docToMd, escapeText, mdToDoc, type PMNode } from './markdown'
 import { clock, joinSaid, turns } from './transcript'
 import type { Meeting, NoteStatus, Segment } from './types'
+import { trimRange, trimmed } from './trim'
+import { splitLong } from './formatTranscript'
 
 const kids = (n: PMNode) => n.content ?? []
 const isList = (n: PMNode) => n.type === 'bulletList' || n.type === 'orderedList'
@@ -133,7 +135,13 @@ export function transcriptDoc(lines: Segment[], o: { gap?: boolean } = {}): PMNo
     content.push(para(text(whoSaid(turn[0]), true), text(` (${clock(turn[0].startMs)})`)))
     // in the file a blank line keeps viewers from running the name into the words
     if (o.gap) content.push(para())
-    content.push(para(text(joinSaid(turn.map((l) => l.text)))))
+    // a long stretch without a pause is cut at sentences, with a timecode at least every few tens of seconds
+    const said = joinSaid(turn.map((l) => l.text))
+    const parts = splitLong(said, turn[0].startMs, Math.max(...turn.map((l) => l.endMs)))
+    parts.forEach((part, i) => {
+      if (i === 0) content.push(para(text(part.text)))
+      else content.push(para(text(`[${clock(part.startMs)}] `), text(part.text)))
+    })
   }
   return { type: 'doc', content: content.length ? content : [para()] }
 }
@@ -141,7 +149,9 @@ export function transcriptDoc(lines: Segment[], o: { gap?: boolean } = {}): PMNo
 // ---------- file ----------
 
 /** The Markdown file: title, date and a link to Molva, people, a line of its own when given (links to the recording), the notes (and the person's own under them when given), then the transcript with names */
-export function toMarkdownFile(meeting: Meeting, notes: string, segments: Segment[], includeCredit = true, myNotes = '', line = ''): string {
+export function toMarkdownFile(meeting: Meeting, notes: string, allSegments: Segment[], includeCredit = true, myNotes = '', line = ''): string {
+  // the part of the meeting that counts: the start and end left out never reach a file
+  const segments = trimmed(allSegments, trimRange({ startMs: meeting.trimStartMs, endMs: meeting.trimEndMs }))
   const when = new Date(meeting.startedAt).toLocaleString(language(), { dateStyle: 'long', timeStyle: 'short' })
   const title = meeting.title.replace(/\s+/g, ' ').trim()
   // a small credit on the date line: whoever the file is shared with can find the app

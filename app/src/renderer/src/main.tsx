@@ -13,6 +13,7 @@ import { App } from './App'
 import { Prompt } from './windows/Prompt'
 import { Widget } from './windows/Widget'
 import { applyLanguage, useLanguage } from './i18n'
+import { setMineName } from '../../shared/mineName'
 
 // The small prompt card and the recording widget are the same page with #prompt and #widget
 const Which = location.hash === '#prompt' ? Prompt : location.hash === '#widget' ? Widget : App
@@ -26,4 +27,4 @@ function Page() { useLanguage(); return <Which /> }
 const render = () => createRoot(document.getElementById('root')!).render(<StrictMode><RendererGuard mainWindow={Which === App}><RendererFailureTest><Page /></RendererFailureTest></RendererGuard></StrictMode>)
 window.yogurt.settings.onLanguage(applyLanguage)
 // the interface language first, so no window flashes English (or the wrong direction)
-window.yogurt.settings.get().then((s) => applyLanguage(s.locale), () => {}).finally(render)
+window.yogurt.settings.get().then((s) => { applyLanguage(s.locale); setMineName(() => (s.micUsesMyName && s.myNameSet ? s.myName : '')) }, () => {}).finally(render)

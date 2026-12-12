@@ -78,8 +78,10 @@ import { hookTranscription, transcribing, transcribeRecorded, onWhisperGpuOff, m
 import { hookCallNames, type Watch } from './callNames'
 import { helperWatch, killAllWatches } from './callNames/watch'
 import { macFullName } from './user'
-import { setJargon, setOwnerName } from './vocab'
-import { cleanJargon } from '../shared/jargon'
+import { setGlossary, setJargon, setOwnerName } from './vocab'
+import { cleanGlossary, cleanJargon } from '../shared/jargon'
+import { setMineName } from '../shared/mineName'
+import { cleanTrim } from '../shared/trim'
 import { setGenericTitles } from './titles'
 import { installAppMenu } from './appMenu'
 import { backendOrder, engineShim, SHIM, UtilityEngine } from './engine'
@@ -987,6 +989,8 @@ app.whenReady().then(() => {
   const me = () => loadSettings(settingsFile).myName?.trim() || macName()
   setOwnerName(me)
   setJargon(() => cleanJargon(loadSettings(settingsFile).jargon))
+  setGlossary(() => cleanGlossary(loadSettings(settingsFile).glossary))
+  setMineName(() => loadSettings(settingsFile).micUsesMyName ? loadSettings(settingsFile).myName?.trim() || '' : '')
   // names from the call: the call app is read while a meeting records, and each line of the other side gets the name talking then
   const callNames = hookCallNames({
     store, watch: !caps.callNames ? () => ({ stop() {} }) : isFake() ? fakeCallWatch : helperWatch(helperPath), myNames: () => [me(), macName()],
@@ -1731,6 +1735,24 @@ app.whenReady().then(() => {
   })
   // the person's own title for a note
   ipcMain.handle('meetings:rename', (_e, id: unknown, title: unknown) => { if (isId(id) && typeof title === 'string') renameMeeting(id, title) })
+  // the part of the meeting that counts (beginning/end left out): nothing is deleted, the transcript keeps every line
+  ipcMain.handle('meetings:set-trim', (_e, id: unknown, startMs: unknown, endMs: unknown) => {
+    const at = (v: unknown) => (v === null || v === undefined ? null : typeof v === 'number' && Number.isFinite(v) ? v : undefined)
+    const start = at(startMs), end = at(endMs)
+    if (!isId(id) || start === undefined || end === undefined) return false
+    const range = cleanTrim({ startMs: start, endMs: end })
+    if (!store.setTrim(id, range.startMs, range.endMs)) return false
+    win?.webContents.send('meetings:changed')
+    return true
+  })
+  // a voice's name for every line it said in the meeting (null: back to Them, or their own voice on the mic)
+  ipcMain.handle('meetings:rename-speaker', (_e, id: unknown, from: unknown, to: unknown) => {
+    if (!isId(id) || typeof from !== 'string' || !from || (to !== null && typeof to !== 'string')) return false
+    if (!store.renameSpeaker(id, from, to === null ? null : to)) return false
+    win?.webContents.send('transcript:speakers', id)
+    win?.webContents.send('meetings:changed')
+    return true
+  })
   // who was there, by hand, or from a calendar event picked for the note: unedited notes are written again with them
   ipcMain.handle('meetings:rename-attendee', (_e, id: unknown, index: unknown, name: unknown, expected: unknown, email: unknown) => {
     if (email !== undefined && email !== null && typeof email !== 'string') return false

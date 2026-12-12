@@ -1,5 +1,6 @@
 import { AUDIO_SPEAKER } from './audioUpload'
 import { micVoice } from './micVoice'
+import { mineLabel } from './mineName'
 import { t } from './i18n'
 import type { LiveWord } from './liveWords'
 export { joinSaid, unspaced } from './said'
@@ -126,4 +127,4 @@ export function recentRuns<L extends object, R extends { lines: L[] }>(runs: R[]
 }
 
 /** who a line reads as: a voice told apart in a room has its name, the rest of the mic is You */
-export const transcriptSpeaker = (line: { track: string; speaker?: string | null }): string => line.speaker === AUDIO_SPEAKER ? t('Audio') : line.track === 'me' ? micVoice(line) ?? t('You') : line.speaker || t('Them')
+export const transcriptSpeaker = (line: { track: string; speaker?: string | null }): string => line.speaker === AUDIO_SPEAKER ? t('Audio') : line.track === 'me' ? micVoice(line) ?? mineLabel(t('You')) : line.speaker || t('Them')

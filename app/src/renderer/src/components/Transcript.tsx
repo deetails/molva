@@ -7,11 +7,14 @@ import { ScrollFade } from './ScrollFade'
 import { Loading } from './Loading'
 import { useLoadingState } from '../useLoadingState'
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
-import { AudioLines, ArrowDown } from './Icons'
-import type { Segment, TranscriptPartial } from '../../../shared/types'
+import { AudioLines, ArrowDown, Ellipsis } from './Icons'
+import type { Person, Segment, TranscriptPartial } from '../../../shared/types'
 import { t } from '../../../shared/i18n'
 import { useLanguage } from '../i18n'
 import { transcriptRowKey, transcriptSpeaker, bubbles, clock, echoRuns, lineAt, recentRuns, stableKeys, turns, withLive, type LiveSaid } from '../../../shared/transcript'
+import { splitLong } from '../../../shared/formatTranscript'
+import { inTrim, trimRange } from '../../../shared/trim'
+import { AUDIO_SPEAKER } from '../../../shared/audioUpload'
 import { TranscriptFind } from './TranscriptFind'
 import { copyAsShown } from '../transcriptCopy'
 import { Player, type PlayerHandle } from './Player'
@@ -144,6 +147,42 @@ export function LiveWords({ said }: { said: LiveSaid }) {
   )
 }
 
+/** A turn's range and speaker actions, opened by the speaker's name or the quiet button beside it */
+function TurnMenu({ startMs, speaker, attendees, range, onSetTrim, onRenameSpeaker }: {
+  startMs: number
+  speaker: Segment['speaker']
+  attendees: Person[]
+  range: ReturnType<typeof trimRange>
+  onSetTrim?: (startMs: number | null, endMs: number | null) => void | Promise<void>
+  onRenameSpeaker?: (from: string, to: string | null) => void | Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState(speaker ?? '')
+  const canName = !!speaker && speaker !== AUDIO_SPEAKER
+  return <>
+    <button type="button" data-testid="transcript-turn-menu" aria-label={t('Meeting range')} aria-expanded={open}
+      onClick={(e) => { e.stopPropagation(); setOpen((x) => !x); setName(speaker ?? '') }} className="turn-actions"><Ellipsis size={13} aria-hidden="true" /></button>
+    {open && <div data-testid="transcript-turn-popover" className="turn-menu" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="turn-menu-actions">
+        <button type="button" disabled={!onSetTrim} onClick={() => { void onSetTrim?.(startMs, range?.endMs ?? null); setOpen(false) }}>{t('Start here')}</button>
+        <button type="button" disabled={!onSetTrim} onClick={() => { void onSetTrim?.(range?.startMs ?? null, startMs); setOpen(false) }}>{t('End here')}</button>
+      </div>
+      {canName && onRenameSpeaker && <div className="turn-menu-name">
+        <label>{t('Speaker name')}
+          <input data-testid="transcript-speaker-name" value={name} maxLength={60} spellCheck={false} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {attendees.filter((a) => a.name && !a.name.includes('@')).length > 0 && <div className="turn-menu-people">
+          {attendees.filter((a) => a.name && !a.name.includes('@')).slice(0, 8).map((a) => <button type="button" key={a.name} onClick={() => setName(a.name)}>{a.name}</button>)}
+        </div>}
+        <div className="turn-menu-actions">
+          <button type="button" disabled={!name.trim()} onClick={() => { void onRenameSpeaker(speaker!, name); setOpen(false) }}>{t('Use this name')}</button>
+          <button type="button" onClick={() => { void onRenameSpeaker(speaker!, null); setOpen(false) }}>{t('Reset name')}</button>
+        </div>
+      </div>}
+    </div>}
+  </>
+}
+
 type RowProps = {
   line: Line
   /** the line an answer across meetings pointed to */
@@ -171,7 +210,12 @@ const Row = memo(function Row({ line: l, focused, name, playing, playable, focus
       data-previous={l.previous||undefined} data-hidden={l.hidden || undefined} data-focused={focused || undefined}
       className={`line ${arrived === 'fade' ? 'line-in' : arrived === 'settle' ? 'line-settle' : ''} ${playable ? 'line-playable cursor-pointer' : ''}`}>
       <span data-testid="transcript-text">
-        {l.text}
+        {splitLong(l.text, l.startMs, l.endMs).map((part, i) => (
+          <span key={i} className="long-part">
+            {i > 0 && <span className="long-part-time" aria-hidden="true">[{clock(part.startMs)}] </span>}
+            {part.text}
+          </span>
+        ))}
       </span>
       <time data-testid="transcript-time" className="sr-only">{time}</time>
     </span>
@@ -182,8 +226,14 @@ const Row = memo(function Row({ line: l, focused, name, playing, playable, focus
  * The meeting's transcript: each turn carries who said it, following new lines
  * while it records; after the meeting a line plays from that moment, and the player sits at the bottom. The header searches it.
  */
-export function Transcript({ id, notice, processing=false, replacing=false, recording, inline = false, active = true, onClose, focus, toolbar }: {
+export function Transcript({ id, notice, processing=false, replacing=false, recording, inline = false, active = true, onClose, focus, toolbar, attendees = [], trim, onSetTrim, onRenameSpeaker }: {
   id: string; notice?: TranscriptNotice; processing?:boolean; replacing?:boolean; recording: boolean; inline?: boolean; active?: boolean; toolbar?: HTMLElement | null; onClose?: () => void
+  /** the meeting's participant list, for naming a voice in one click */
+  attendees?: Person[]
+  /** the part of the meeting that counts: lines outside it are dimmed but kept */
+  trim?: { startMs?: number | null; endMs?: number | null }
+  onSetTrim?: (startMs: number | null, endMs: number | null) => void | Promise<void>
+  onRenameSpeaker?: (from: string, to: string | null) => void | Promise<void>
   /** a line to show and mark (an answer's source): ms into the meeting; seq: each time it is asked for */
   focus?: { ms: number; match?: string; seq: number }
 }) {
@@ -195,6 +245,7 @@ export function Transcript({ id, notice, processing=false, replacing=false, reco
   const timeline = useMemo(() => echoRuns(withLive(allLines, liveSaid)).filter(run => !run.echo), [allLines, liveSaid])
   const lines = useMemo(() => echoRuns(allLines).filter(run => !run.echo).flatMap(run => run.lines), [allLines])
   const [finding, setFinding] = useState(false)
+  const range = trimRange(trim ?? {})
   // a long recording draws its latest lines; the earlier ones on request (recentRuns)
   const [showAll, setShowAll] = useState(false)
   useEffect(() => { setFinding(false); setShowAll(false) }, [id])
@@ -422,13 +473,19 @@ export function Transcript({ id, notice, processing=false, replacing=false, reco
             const color = me || !('speakerColor' in first) ? undefined : first.speakerColor
             // a name comes with the first final line; until then its place is kept, so nothing moves when it shows
             const named = turn.some((x) => !('live' in x))
+            const excluded = !!range && !inTrim(first, range)
+            const canName = !!first.speaker && first.speaker !== AUDIO_SPEAKER
+            const openMenu = (e: MouseEvent) => { e.stopPropagation(); const btn = (e.currentTarget as HTMLElement).closest('[data-testid="transcript-turn"]')?.querySelector<HTMLButtonElement>('[data-testid="transcript-turn-menu"]'); btn?.click() }
             return (
-              <li key={transcriptRowKey(first.track, groups[i - 1]?.at(-1))} data-testid="transcript-turn" data-track={first.track} className={`transcript-turn flex flex-col gap-[5px] ${me ? 'items-end' : 'items-start'}`}>
+              <li key={transcriptRowKey(first.track, groups[i - 1]?.at(-1))} data-testid="transcript-turn" data-track={first.track} data-excluded={excluded || undefined} className={`transcript-turn flex flex-col gap-[5px] ${me ? 'items-end' : 'items-start'} ${excluded ? 'transcript-excluded' : ''}`}>
                 {/* the other side's name heads their turn; the mic's side needs none, its bubbles sit at the end */}
                 <p className={me ? 'sr-only' : 'turn-head flex items-baseline gap-2 px-1 text-xs'}>
-                  <span data-testid="transcript-who" data-color={color} data-folder-color={color === undefined ? undefined : SPEAKER_COLORS[color]} className={`line-who font-medium ${me ? '' : 'text-muted'} ${named ? 'name-in' : 'invisible'}`}>{who(first)}</span>
+                  {canName && !me ? <button type="button" data-testid="transcript-who" data-color={color} data-folder-color={color === undefined ? undefined : SPEAKER_COLORS[color]} onClick={openMenu} title={t('Name this speaker')} className={`line-who font-medium text-muted ${named ? 'name-in' : 'invisible'}`}>{who(first)}</button>
+                    : <span data-testid="transcript-who" data-color={color} data-folder-color={color === undefined ? undefined : SPEAKER_COLORS[color]} className={`line-who font-medium ${me ? '' : 'text-muted'} ${named ? 'name-in' : 'invisible'}`}>{who(first)}</span>}
                   <time className="turn-time tabular-nums text-muted">{clock(first.startMs)}</time>
                 </p>
+                <TurnMenu key={key(first)} startMs={first.startMs} speaker={first.speaker} attendees={attendees} range={range} onSetTrim={onSetTrim} onRenameSpeaker={onRenameSpeaker} />
+                {excluded && <p data-testid="transcript-excluded-note" className="trim-excluded-note">{t('Not included in summary and export')}</p>}
                 {bubbles(turn).map((b, i, groups) => (
                   <p key={transcriptRowKey(first.track, groups[i - 1]?.at(-1))} data-testid="transcript-bubble" data-track={first.track} dir="auto" className={`bubble ${me ? 'bubble-me' : 'bubble-them'}`}>
                     {b.map((x, i) => {

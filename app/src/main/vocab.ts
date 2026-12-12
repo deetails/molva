@@ -1,13 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Meeting } from './store'
+import type { GlossaryPair } from '../shared/jargon'
+import { normalizeNumbers } from './numbers'
 
 /**
  * The words a meeting's transcript is likely to get wrong: the names of the people in it and of their companies
  * (from their email addresses), which speech to text can mishear as a similar word.
  * Whisper gets them as its prompt, and the notes and answers are told how they are spelled.
  */
-export type MeetingWords = { title: string; names: string[]; companies: string[]; /** the person's own list from Settings, spelled as they typed it */ jargon?: string[] }
+export type MeetingWords = { title: string; names: string[]; companies: string[]; /** the person's own list from Settings, spelled as they typed it */ jargon?: string[]; /** words heard wrong -> how to write them (Settings → Language) */ glossary?: GlossaryPair[] }
 
 /** mail providers: their address says nothing about anyone's company */
 const PROVIDERS = new Set(['gmail', 'googlemail', 'outlook', 'hotmail', 'live', 'msn', 'yahoo', 'ymail', 'icloud', 'me', 'mac', 'aol', 'proton', 'protonmail', 'pm', 'gmx', 'yandex', 'mail', 'fastmail', 'hey', 'zoho', 'qq', '163', '126', 'comcast', 'att', 'verizon'])
@@ -37,6 +39,9 @@ export function noteOwnEmail(email: string | null | undefined): void { if (email
 /** the person's jargon (Settings → Language), read each time so a change counts from the next line on */
 let jargonOf = (): string[] => []
 export const setJargon = (f: () => string[]): void => { jargonOf = f }
+/** the person's explicit replacements (Settings → Language), read each time */
+let glossaryOf = (): GlossaryPair[] => []
+export const setGlossary = (f: () => GlossaryPair[]): void => { glossaryOf = f }
 /** for tests */
 export const forgetOwnEmails = (): void => ownEmails.clear()
 
@@ -51,8 +56,10 @@ export function meetingWords(m: Pick<Meeting, 'title' | 'titleSource' | 'attende
   const emails = [...m.attendees.map((a) => a.email ?? (a.name.includes('@') ? a.name : '')), ...ownEmails]
   const companies = unique(emails.filter(Boolean).map((e) => companyOf(e) ?? ''))
   const title = m.titleSource === 'calendar' || m.titleSource === 'user' ? m.title.trim() : ''
-  const jargon = unique(jargonOf())
-  return { title, names, companies, ...(jargon.length ? { jargon } : {}) }
+  const glossary = glossaryOf()
+  // the spellings the person gave, and the right side of each replacement, are what the model should write
+  const jargon = unique([...jargonOf(), ...glossary.map((p) => p.to)])
+  return { title, names, companies, ...(jargon.length ? { jargon } : {}), ...(glossary.length ? { glossary } : {}) }
 }
 
 const and = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
@@ -132,14 +139,16 @@ const MIN_RESPELL = 5
  */
 export function respell(text: string, w: MeetingWords): string {
   const jargon = w.jargon ?? []
+  const withGlossary = applyGlossary(text, w.glossary ?? [], jargon)
+  if (withGlossary !== text) text = withGlossary
   // a term of one word is like a company; the words of a longer one like a person's names
   const terms = jargon.filter((x) => !/\s/.test(x) && x.length >= MIN_RESPELL)
   const people = unique([...w.names, ...jargon.filter((x) => /\s/.test(x))].flatMap((n) => n.split(/\s+/))).filter((x) => x.length >= MIN_RESPELL)
   const companies = unique([...terms, ...w.companies]).filter((x) => x.length >= MIN_RESPELL)
-  if (!people.length && !companies.length) return text
+  if (!people.length && !companies.length) return normalizeNumbers(text)
   const lowerOk = new Set(companies.filter((c) => !isWord(c)).map((c) => c.toLowerCase()))
   const targets = [...companies, ...people]
-  return text.replace(/\p{L}+/gu, (tok) => {
+  const respelled = text.replace(/\p{L}+/gu, (tok) => {
     if (tok.length < MIN_RESPELL - 1) return tok
     const low = tok.toLowerCase()
     const capital = tok[0] !== low[0]
@@ -152,7 +161,29 @@ export function respell(text: string, w: MeetingWords): string {
     }
     return best ? keepCapital(best, capital) : tok
   })
+  return normalizeNumbers(respelled)
 }
 
 /** a term the person typed all in lowercase keeps the capital a sentence gave it */
 const keepCapital = (t: string, capital: boolean) => (capital && t === t.toLowerCase() ? t[0].toUpperCase() + t.slice(1) : t)
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** A whole word or phrase, in any case, with Cyrillic counted as letters (\b is ASCII only) */
+const wholeWord = (s: string) => new RegExp(`(?<![\p{L}\p{N}])${escapeRe(s).replace(/\s+/g, '\\s+')}(?![\p{L}\p{N}])`, 'giu')
+
+/**
+ * The person's explicit replacements first ("ворм софт" -> Wormsoft), then their terms spelled their way wherever the
+ * transcript typed the same letters in another case ("vpn" -> VPN). Names are left to the fuzzy pass below.
+ */
+function applyGlossary(text: string, pairs: GlossaryPair[], jargon: string[]): string {
+  let out = text
+  for (const p of pairs) out = out.replace(wholeWord(p.from), () => p.to)
+  // terms of one word only: a longer one is handled by the fuzzy pass, word by word
+  for (const term of jargon) {
+    // acronyms are sure (vpn -> VPN); a capitalised word typed in another case can still be prose (Stripe the painter)
+    if (!term || /\s/.test(term) || term !== term.toUpperCase()) continue
+    out = out.replace(wholeWord(term), () => term)
+  }
+  return out
+}

@@ -2,17 +2,28 @@ import { LoadingContent } from './LoadingContent'
 import { useEffect, useRef, useState } from 'react'
 import { BookA, Plus, X } from './Icons'
 import { t } from '../../../shared/i18n'
-import { addTerm, MAX_TERM, MAX_TERMS } from '../../../shared/jargon'
+import { addPair, addTerm, MAX_TERM, MAX_TERMS, MAX_PAIRS, type GlossaryPair } from '../../../shared/jargon'
 
 /** Settings → Language: names, products and acronyms the person wants spelled right. Enter adds, Backspace in the empty field takes the last one off */
 export function Jargon() {
   const [loaded, setLoaded] = useState(false)
   const [terms, setTerms] = useState<string[]>([])
   const [text, setText] = useState('')
+  const [pairs, setPairs] = useState<GlossaryPair[]>([])
+  const [heard, setHeard] = useState('')
+  const [written, setWritten] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  useEffect(() => { void window.yogurt.settings.get().then((p) => { setTerms(p.jargon); setLoaded(true) }) }, [])
+  const pairInput = useRef<HTMLInputElement>(null)
+  useEffect(() => { void window.yogurt.settings.get().then((p) => { setTerms(p.jargon); setPairs(p.glossary ?? []); setLoaded(true) }) }, [])
   // main cleans the list the same way, so what is shown is what is saved
   const save = (next: string[]) => { setTerms(next); void window.yogurt.settings.setJargon(next) }
+  const savePairs = (next: GlossaryPair[]) => { setPairs(next); void window.yogurt.settings.setGlossary(next) }
+  const nextPair = addPair(pairs, heard, written)
+  const freshPair = nextPair !== pairs
+  const addThePair = () => {
+    if (freshPair) savePairs(nextPair)
+    setHeard(''); setWritten(''); pairInput.current?.focus()
+  }
   const next = addTerm(terms, text)
   const fresh = next !== terms
   const full = terms.length >= MAX_TERMS
@@ -55,6 +66,27 @@ export function Jargon() {
               </li>
             )}
           </ul>
+        </div>
+      </div>
+    </div>
+    <div className="settings-row" data-testid="glossary-row">
+      <span className="settings-permission-icon"><BookA size={17} aria-hidden="true" /></span>
+      <div className="settings-row-copy">
+        <span className="settings-label">{t('Glossary')}</span>
+        <p className="settings-description">{t('Explicit replacements for words speech to text hears wrong. They apply to transcripts, summaries and exports.')}</p>
+        {pairs.length > 0 && <ul data-testid="glossary-pairs" className="settings-glossary-pairs">
+          {pairs.map((p) => <li key={p.from.toLowerCase()} data-testid="glossary-pair" className="settings-jargon-chip">
+            <span dir="auto">{p.from} → {p.to}</span>
+            <button type="button" aria-label={t('Remove {name}', { name: p.from })} onClick={() => savePairs(pairs.filter((x) => x.from !== p.from))} className="settings-jargon-remove">
+              <X size={12} aria-hidden="true" />
+            </button>
+          </li>)}
+        </ul>}
+        <div className="settings-glossary-add">
+          <input ref={pairInput} data-testid="glossary-heard" value={heard} maxLength={MAX_TERM} placeholder={t('As heard')} spellCheck={false} autoComplete="off" onChange={(e) => setHeard(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addThePair() } }} className="settings-jargon-input" />
+          <span aria-hidden="true">→</span>
+          <input data-testid="glossary-written" value={written} maxLength={MAX_TERM} placeholder={t('Write as')} spellCheck={false} autoComplete="off" onChange={(e) => setWritten(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addThePair() } }} className="settings-jargon-input" />
+          <button type="button" data-testid="glossary-add" disabled={!freshPair || pairs.length >= MAX_PAIRS} onClick={addThePair} className="workspace-button"><Plus size={13} aria-hidden="true" />{t('Add replacement')}</button>
         </div>
       </div>
     </div></LoadingContent>

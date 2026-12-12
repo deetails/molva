@@ -35,6 +35,7 @@ import { supportedKinds } from '../../../shared/platform'
 import { Swap, SwapText } from '../components/Swap'
 import { earlierStep, savingText, type Earlier } from '../autoExportProgress'
 import { MaskSettings } from '../components/mask/MaskSettings'
+import { setMineName } from '../../../shared/mineName'
 
 export function NextMeetingSetting({ visible, on, onChange }: { visible: boolean; on: boolean; onChange(on: boolean): void | Promise<void> }) {
   if (!visible) return null
@@ -137,6 +138,7 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts, onR
     return general.save(async () => {
       await window.yogurt.settings.setName(clean)
       setName(next); setPrefs(p => p && { ...p, myName: next })
+      if (prefs.micUsesMyName) setMineName(() => (clean ? next : ''))
     }, 'settings-name-retry')
   }
   const login = () => {
@@ -335,6 +337,22 @@ export function Settings({ revision = 0, indexing = false, focus, shortcuts, onR
               <input id="settings-name" data-testid="settings-name" disabled={general.busy('settings-name-retry')} value={name} maxLength={80} autoComplete="name" spellCheck={false}
                 onChange={(e) => setName(e.target.value)} onBlur={saveName} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
                 className="settings-name-field" />
+            </div>
+            <div className="settings-row">
+              <div className="settings-row-copy">
+                <p className="settings-label">{t('Use my name instead of “You”')}</p>
+                <p className="settings-description">{t('On your own microphone lines, in the summary, and in copies and exports.')}</p>
+              </div>
+              <SettingsToggle data-testid="settings-mic-name-toggle" role="switch" aria-checked={!!prefs?.micUsesMyName} disabled={!prefs || general.busy('settings-mic-name-retry')}
+                aria-label={t('Use my name instead of “You”')} className="settings-toggle" onClick={() => {
+                  if (!prefs) return
+                  const on = !prefs.micUsesMyName
+                  return general.save(async () => {
+                    await window.yogurt.settings.setMicUsesMyName(on)
+                    setPrefs(p => p && { ...p, micUsesMyName: on })
+                    setMineName(() => (on && prefs.myNameSet ? prefs.myName : ''))
+                  }, 'settings-mic-name-retry')
+                }}><span className="settings-toggle-knob" /></SettingsToggle>
             </div>
           </LoadingContent></div>
           {permissions(['mic', 'systemAudio', 'accessibility'])}

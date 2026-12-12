@@ -4,6 +4,7 @@ import type { NotesModel } from './model'
 import type { NoteFailureReason, NoteSaveResult, NoteSide, NoteStatus, NoteView } from '../../shared/types'
 import { cleanTitle, enhance, languageName, titlePrompt, type Llm, type PartSummary } from './enhance'
 import { meetingWords } from '../vocab'
+import { trimRange, trimmed } from '../../shared/trim'
 import type { Queue } from './queue'
 
 /** The notes wait for the transcript and the names from the call, but never longer than this for the names */
@@ -143,7 +144,7 @@ export function hookNotes(p: {
     if (!m || m.state === 'recording' || resuming.has(id)) return
     const was = currentNotes(id)
     const mine = was.mine
-    const segments = p.store.segments(id)
+    const segments = trimmed(p.store.segments(id), trimRange(m))
     // nothing said and nothing typed: there is nothing to write up
     if (!segments.length && !mine.trim()) { if (!quiet) finish(m, 'empty'); return }
     // still "getting ready" while the model loads: "writing" comes with the first words (or a long meeting's first part)

@@ -4,6 +4,7 @@ import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileNameFor, toClipboard, toMarkdownFile, transcriptClipboard } from '../shared/exportNotes'
+import { trimRange, trimmed } from '../shared/trim'
 import type { Store } from './store'
 import { isFake } from './paths'
 import { t } from '../shared/i18n'
@@ -86,10 +87,11 @@ export function hookShare(d: {
   })
   ipcMain.handle('share:copy', async (_e, id: unknown, what: unknown, side: unknown): Promise<'copied' | 'nothing' | 'failed'> => {
     if (typeof id !== 'string' || (what !== 'notes' && what !== 'transcript')) return 'nothing'
+    const m = d.store.meeting(id)
     const notes = what === 'notes' ? notesOf(d.store, id, side) : null
     const data = notes
       ? toClipboard(notes.md, notes.summary && d.includeRecordingCredit())
-      : transcriptClipboard(d.store.segments(id))
+      : transcriptClipboard(trimmed(d.store.segments(id), trimRange(m ?? {})))
     if (!data.text.trim()) return 'nothing'
     try {
       await clipboard.write([new ClipboardItem({ 'text/plain': data.text, 'text/html': data.html })])

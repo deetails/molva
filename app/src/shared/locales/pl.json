@@ -1195,8 +1195,7 @@
   "Summaries": "Podsumowania",
   "≥ 90 min": "≥ 90 min",
   "Hidden: {people} people, {companies} companies, {contacts} contacts · {cut} lines cut · {attention} need attention": "Ukryto: osób {people}, firm {companies}, kontaktów {contacts} · wycięto wypowiedzi {cut} · do sprawdzenia {attention}",
-  "(masked)": "(ukryte)"
-,
+  "(masked)": "(ukryte)",
   " (Windows Credential Manager)": " (Windows Credential Manager)",
   " (macOS Keychain)": " (macOS Keychain)",
   "AI answer": "AI answer",
@@ -1243,13 +1242,19 @@
   "Places found": "Places found",
   "Restore names": "Restore names",
   "Restore names from the clipboard…": "Restore names from the clipboard…",
-  "Restored codes: {count}.": {"one":"Восстановлен код: 1.","other":"Восстановлено кодов: {count}."},
+  "Restored codes: {count}.": {
+    "one": "Восстановлен код: 1.",
+    "other": "Восстановлено кодов: {count}."
+  },
   "Review before sharing — “{title}”": "Review before sharing — “{title}”",
   "Same as the app ({language})": "Same as the app ({language})",
   "Save with mask…": "Save with mask…",
   "Show amounts": "Show amounts",
   "Show mask items": "Show mask items",
-  "Some codes could not be decrypted on this computer: {count}.": {"one":"Один код не удалось расшифровать на этом компьютере.","other":"Часть кодов не удалось расшифровать на этом компьютере: {count}."},
+  "Some codes could not be decrypted on this computer: {count}.": {
+    "one": "Один код не удалось расшифровать на этом компьютере.",
+    "other": "Часть кодов не удалось расшифровать на этом компьютере: {count}."
+  },
   "The code table is encrypted and stays on this computer; the key lives in the system key storage{where}. It never enters exports, the clipboard or autosave. One person gets one code across all meetings.": "The code table is encrypted and stays on this computer; the key lives in the system key storage{where}. It never enters exports, the clipboard or autosave. One person gets one code across all meetings.",
   "The default is the app’s language. Changing the language does not break “Restore names”: the code table keeps the mapping regardless of the code language.": "The default is the app’s language. Changing the language does not break “Restore names”: the code table keeps the mapping regardless of the code language.",
   "The mask cannot be turned on: the system key storage is unavailable on this computer.": "The mask cannot be turned on: the system key storage is unavailable on this computer.",
@@ -1279,13 +1284,43 @@
   "speaker": "speaker",
   "{app} sends nothing itself.": "{app} sends nothing itself.",
   "{app} sends nothing itself. What to send, and where, is your decision.": "{app} sends nothing itself. What to send, and where, is your decision.",
-  "{count} doubtful findings left to decide. Until you do, sharing is unavailable.": {"one":"Осталась одна сомнительная находка. Пока решения нет, передача недоступна.","other":"Осталось решить по сомнительным находкам: {count}. Пока решения нет, передача недоступна."},
-  "{count} more…": {"one":"ещё 1…","other":"ещё {count}…"},
-  "{count} times": {"one":"1 раз","other":"{count} раз"},
+  "{count} doubtful findings left to decide. Until you do, sharing is unavailable.": {
+    "one": "Осталась одна сомнительная находка. Пока решения нет, передача недоступна.",
+    "other": "Осталось решить по сомнительным находкам: {count}. Пока решения нет, передача недоступна."
+  },
+  "{count} more…": {
+    "one": "ещё 1…",
+    "other": "ещё {count}…"
+  },
+  "{count} times": {
+    "one": "1 раз",
+    "other": "{count} раз"
+  },
   "{people} people · {companies} companies": "{people} people · {companies} companies",
   "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.": "“Ask” — highlight it on the review screen and offer “Hide” or “Keep”.",
   "Create a summary automatically after recording": "Twórz podsumowanie automatycznie po nagraniu",
   "Saved to {path}": "Zapisano w {path}",
   "Decisions and agreements": "Decyzje i ustalenia",
-  "Open the folder with the saved meeting": "Otwórz folder z zapisanym spotkaniem"
+  "Open the folder with the saved meeting": "Otwórz folder z zapisanym spotkaniem",
+  "Glossary": "Glossary",
+  "Explicit replacements for words speech to text hears wrong. They apply to transcripts, summaries and exports.": "Explicit replacements for words speech to text hears wrong. They apply to transcripts, summaries and exports.",
+  "As heard": "As heard",
+  "Write as": "Write as",
+  "Add replacement": "Add replacement",
+  "Meeting range": "Meeting range",
+  "Start at": "Start at",
+  "End at": "End at",
+  "Reset range": "Reset range",
+  "Use minutes:seconds, for example 12:30.": "Use minutes:seconds, for example 12:30.",
+  "The beginning or end is left out of the summary, copies and exports. Lines stay in the transcript.": "The beginning or end is left out of the summary, copies and exports. Lines stay in the transcript.",
+  "The range changed. Create a new summary to use it.": "The range changed. Create a new summary to use it.",
+  "Name this speaker": "Name this speaker",
+  "Not included in summary and export": "Not included in summary and export",
+  "Start here": "Start here",
+  "End here": "End here",
+  "Speaker name": "Speaker name",
+  "Use this name": "Use this name",
+  "Reset name": "Reset name",
+  "Use my name instead of “You”": "Use my name instead of “You”",
+  "On your own microphone lines, in the summary, and in copies and exports.": "On your own microphone lines, in the summary, and in copies and exports."
 }
